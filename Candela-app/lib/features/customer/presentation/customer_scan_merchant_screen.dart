@@ -17,7 +17,7 @@ class CustomerScanMerchantScreen extends StatefulWidget {
 }
 
 class _CustomerScanMerchantScreenState
-    extends State<CustomerScanMerchantScreen> {
+    extends State<CustomerScanMerchantScreen> with WidgetsBindingObserver {
   MobileScannerController? _cameraController;
   final TextEditingController _manualCtrl = TextEditingController();
 
@@ -26,18 +26,43 @@ class _CustomerScanMerchantScreenState
   String? _scannedQrData; // raw base64 store QR payload
   String? _storeName;
   dynamic _selectedCoupon;
+  String? _cameraError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
     _cameraController = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
     );
+    try {
+      await _cameraController!.start();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _cameraError = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _cameraError != null) {
+      setState(() => _cameraError = null);
+      _cameraController?.dispose();
+      _initCamera();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     _manualCtrl.dispose();
     super.dispose();
@@ -273,7 +298,7 @@ class _CustomerScanMerchantScreenState
               ),
               const SizedBox(height: 14),
               const Text(
-                'تم الاسترداد بنجاح! 🎉',
+                'تم الاسترداد',
                 style: TextStyle(
                   color: AppColors.successGreen,
                   fontSize: 22,
@@ -335,7 +360,7 @@ class _CustomerScanMerchantScreenState
                   elevation: 0,
                 ),
                 child: const Text(
-                  'ممتاز! العودة للرئيسية',
+                  'تم',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
                 ),
               ),
@@ -457,10 +482,88 @@ class _CustomerScanMerchantScreenState
               flex: 3,
               child: Stack(
                 children: [
-                  if (_scannerActive)
+                  if (_cameraError != null)
+                    Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(20),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.videocam_off_rounded,
+                                color: AppColors.errorRed, size: 48),
+                            const SizedBox(height: 12),
+                            const Text(
+                              'تعذّر تشغيل الكاميرا',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              _cameraError!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                  color: Colors.white60, fontSize: 12),
+                            ),
+                            const SizedBox(height: 14),
+                            ElevatedButton.icon(
+                              onPressed: () {
+                                setState(() => _cameraError = null);
+                                _cameraController?.dispose();
+                                _initCamera();
+                              },
+                              icon: const Icon(Icons.refresh_rounded, size: 18),
+                              label: const Text('إعادة المحاولة'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primaryAmber,
+                                foregroundColor: AppColors.darkSlate,
+                                shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10)),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else if (_scannerActive)
                     MobileScanner(
                       controller: _cameraController,
                       onDetect: _onDetect,
+                      errorBuilder: (context, error, child) {
+                        return Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(20),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(Icons.videocam_off_rounded,
+                                    color: AppColors.errorRed, size: 48),
+                                const SizedBox(height: 12),
+                                Text(
+                                  'خطأ: ${error.errorCode.name}',
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14),
+                                ),
+                                if (error.errorDetails?.message != null)
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: 6),
+                                    child: Text(
+                                      error.errorDetails!.message!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 12),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
                     )
                   else
                     Container(
@@ -790,7 +893,7 @@ class _CouponSelectSheetState extends State<_CouponSelectSheet> {
                 elevation: 0,
               ),
               child: const Text(
-                'تطبيق الخصم والاسترداد',
+                'استرداد',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
             ),

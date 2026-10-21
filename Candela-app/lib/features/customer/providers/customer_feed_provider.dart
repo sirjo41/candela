@@ -9,7 +9,7 @@ import '../models/campaign_model.dart';
 class CustomerFeedProvider extends ChangeNotifier {
   final ApiClient _apiClient = ApiClient();
 
-  String _selectedCategory = 'All';
+  String _selectedCategory = 'الكل';
   List<OfferModel> _offers = [];
   List<CampaignModel> _campaigns = [];
   List<dynamic> _stores = [];

@@ -12,7 +12,6 @@ import 'merchant_dashboard_screen.dart';
 import 'manage_offers_screen.dart';
 import 'launch_offer_screen.dart';
 import 'merchant_store_qr_screen.dart';
-import 'qr_scanner_screen.dart';
 import 'merchant_history_screen.dart';
 import '../../notifications/providers/notification_provider.dart';
 
@@ -32,7 +31,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      final merchantProvider = Provider.of<MerchantProvider>(context, listen: false);
+      final merchantProvider =
+          Provider.of<MerchantProvider>(context, listen: false);
       merchantProvider.fetchDashboardMetrics();
       merchantProvider.fetchMerchantOffers();
     });
@@ -80,12 +80,16 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                   color: AppColors.primaryAmber,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(Icons.storefront_rounded, color: AppColors.darkBackground, size: 20),
+                child: const Icon(Icons.storefront_rounded,
+                    color: AppColors.darkBackground, size: 20),
               ),
               const SizedBox(width: 10),
               const Text(
-                'واجهة للشركاء والتجار',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
+                'لوحة التاجر',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18),
               ),
             ],
           ),
@@ -98,8 +102,11 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                   children: [
                     IconButton(
                       icon: Icon(
-                        unread > 0 ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
-                        color: unread > 0 ? AppColors.primaryAmber : Colors.white,
+                        unread > 0
+                            ? Icons.notifications_active_rounded
+                            : Icons.notifications_none_rounded,
+                        color:
+                            unread > 0 ? AppColors.primaryAmber : Colors.white,
                       ),
                       tooltip: 'الإشعارات والإعلانات',
                       onPressed: () {
@@ -113,11 +120,17 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                         right: 8,
                         child: Container(
                           padding: const EdgeInsets.all(4),
-                          decoration: const BoxDecoration(color: AppColors.errorRed, shape: BoxShape.circle),
-                          constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+                          decoration: const BoxDecoration(
+                              color: AppColors.errorRed,
+                              shape: BoxShape.circle),
+                          constraints:
+                              const BoxConstraints(minWidth: 16, minHeight: 16),
                           child: Text(
                             '$unread',
-                            style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 9,
+                                fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center,
                           ),
                         ),
@@ -128,7 +141,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
             ),
             // Switch back to Customer Mode button
             IconButton(
-              icon: const Icon(Icons.swap_horiz_rounded, color: AppColors.primaryAmber),
+              icon: const Icon(Icons.swap_horiz_rounded,
+                  color: AppColors.primaryAmber),
               tooltip: 'الانتقال إلى واجهة العميل',
               onPressed: () => auth.switchRole('customer'),
             ),
@@ -181,7 +195,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
             backgroundColor: AppColors.darkSlate,
             selectedItemColor: AppColors.primaryAmber,
             unselectedItemColor: Colors.white60,
-            selectedLabelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+            selectedLabelStyle:
+                const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
             unselectedLabelStyle: const TextStyle(fontSize: 12),
             items: const [
               BottomNavigationBarItem(
@@ -229,13 +244,18 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                 radius: 40,
                 backgroundColor: AppColors.darkAmberAccent,
                 child: Text(
-                  user?.name != null && user!.name.isNotEmpty ? user.name.substring(0, 1).toUpperCase() : 'M',
-                  style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold, color: AppColors.darkSlateSurface),
+                  user?.name != null && user!.name.isNotEmpty
+                      ? user.name.substring(0, 1).toUpperCase()
+                      : 'M',
+                  style: const TextStyle(
+                      fontSize: 30,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.darkSlateSurface),
                 ),
               ),
               const SizedBox(height: 14),
               Text(
-                user?.name ?? 'متجر واجهة الشريك',
+                user?.name ?? 'التاجر',
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
@@ -244,8 +264,9 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
               ),
               const SizedBox(height: 4),
               Text(
-                user?.email ?? user?.phone ?? 'merchant@candela.app',
-                style: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 14),
+                user?.email ?? user?.phone ?? '',
+                style: const TextStyle(
+                    color: AppColors.darkTextSecondary, fontSize: 14),
               ),
               const SizedBox(height: 24),
 
@@ -254,12 +275,16 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkSlateCard : Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey),
+                  border: Border.all(
+                      color: isDark
+                          ? AppColors.darkSlateBorder
+                          : AppColors.borderGrey),
                 ),
                 child: Column(
                   children: [
                     ListTile(
-                      leading: const Icon(Icons.edit_note_rounded, color: AppColors.darkAmberAccent),
+                      leading: const Icon(Icons.edit_note_rounded,
+                          color: AppColors.darkAmberAccent),
                       title: Text(
                         loc.tr('edit_profile'),
                         style: TextStyle(
@@ -268,12 +293,14 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                           fontSize: 14,
                         ),
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      trailing:
+                          const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                       onTap: () => EditProfileDialog.show(context),
                     ),
                     const Divider(height: 1, color: AppColors.borderGrey),
                     ListTile(
-                      leading: const Icon(Icons.lock_reset_rounded, color: AppColors.darkAmberAccent),
+                      leading: const Icon(Icons.lock_reset_rounded,
+                          color: AppColors.darkAmberAccent),
                       title: Text(
                         loc.tr('change_password'),
                         style: TextStyle(
@@ -282,7 +309,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                           fontSize: 14,
                         ),
                       ),
-                      trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 14),
+                      trailing:
+                          const Icon(Icons.arrow_forward_ios_rounded, size: 14),
                       onTap: () => ChangePasswordDialog.show(context),
                     ),
                   ],
@@ -295,12 +323,16 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                 decoration: BoxDecoration(
                   color: isDark ? AppColors.darkSlateCard : Colors.white,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey),
+                  border: Border.all(
+                      color: isDark
+                          ? AppColors.darkSlateBorder
+                          : AppColors.borderGrey),
                 ),
                 child: Column(
                   children: [
                     SwitchListTile(
-                      secondary: const Icon(Icons.dark_mode_rounded, color: AppColors.darkAmberAccent),
+                      secondary: const Icon(Icons.dark_mode_rounded,
+                          color: AppColors.darkAmberAccent),
                       title: Text(
                         loc.tr('dark_mode'),
                         style: TextStyle(
@@ -315,7 +347,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                     ),
                     const Divider(height: 1, color: AppColors.borderGrey),
                     ListTile(
-                      leading: const Icon(Icons.translate_rounded, color: AppColors.darkAmberAccent),
+                      leading: const Icon(Icons.translate_rounded,
+                          color: AppColors.darkAmberAccent),
                       title: Text(
                         loc.tr('language'),
                         style: TextStyle(
@@ -325,15 +358,20 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                         ),
                       ),
                       trailing: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 5),
                         decoration: BoxDecoration(
-                          color: AppColors.darkAmberAccent.withValues(alpha: 0.15),
+                          color:
+                              AppColors.darkAmberAccent.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(8),
                           border: Border.all(color: AppColors.darkAmberAccent),
                         ),
                         child: Text(
                           localeProvider.isArabic ? 'English' : 'العربية',
-                          style: const TextStyle(color: AppColors.darkAmberAccent, fontWeight: FontWeight.bold, fontSize: 12),
+                          style: const TextStyle(
+                              color: AppColors.darkAmberAccent,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 12),
                         ),
                       ),
                       onTap: () => localeProvider.toggleLocale(),
@@ -351,18 +389,25 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                   foregroundColor: Colors.white,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    side: BorderSide(color: isDark ? AppColors.darkSlateBorder : Colors.transparent),
+                    side: BorderSide(
+                        color: isDark
+                            ? AppColors.darkSlateBorder
+                            : Colors.transparent),
                   ),
                 ),
                 icon: const Icon(Icons.swap_horiz_rounded),
-                label: const Text('التبديل إلى واجهة العملاء'),
+                label: const Text('حساب العميل'),
                 onPressed: () => auth.switchRole('customer'),
               ),
               const SizedBox(height: 14),
 
               TextButton.icon(
-                icon: const Icon(Icons.logout_rounded, color: AppColors.errorRed),
-                label: const Text('تسجيل الخروج', style: TextStyle(color: AppColors.errorRed, fontWeight: FontWeight.bold)),
+                icon:
+                    const Icon(Icons.logout_rounded, color: AppColors.errorRed),
+                label: const Text('تسجيل الخروج',
+                    style: TextStyle(
+                        color: AppColors.errorRed,
+                        fontWeight: FontWeight.bold)),
                 onPressed: () => auth.logout(),
               ),
             ],
@@ -412,17 +457,22 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                       children: [
                         const Row(
                           children: [
-                            Icon(Icons.notifications_active_rounded, color: AppColors.primaryAmber),
+                            Icon(Icons.notifications_active_rounded,
+                                color: AppColors.primaryAmber),
                             SizedBox(width: 8),
                             Text(
                               'إشعارات وتنبيهات الإدارة',
-                              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppColors.darkSlate),
+                              style: TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                  color: AppColors.darkSlate),
                             ),
                           ],
                         ),
                         Text(
                           '${items.length} إشعار',
-                          style: const TextStyle(color: AppColors.textSecondary, fontSize: 13),
+                          style: const TextStyle(
+                              color: AppColors.textSecondary, fontSize: 13),
                         ),
                       ],
                     ),
@@ -433,15 +483,19 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                               child: Column(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(Icons.notifications_off_outlined, size: 50, color: Colors.black26),
+                                  Icon(Icons.notifications_off_outlined,
+                                      size: 50, color: Colors.black26),
                                   SizedBox(height: 10),
-                                  Text('لا توجد إشعارات جديدة حالياً', style: TextStyle(color: AppColors.textSecondary)),
+                                  Text('لا توجد إشعارات جديدة حالياً',
+                                      style: TextStyle(
+                                          color: AppColors.textSecondary)),
                                 ],
                               ),
                             )
                           : ListView.separated(
                               itemCount: items.length,
-                              separatorBuilder: (_, __) => const SizedBox(height: 10),
+                              separatorBuilder: (_, __) =>
+                                  const SizedBox(height: 10),
                               itemBuilder: (context, index) {
                                 final notif = items[index];
                                 return Container(
@@ -451,38 +505,50 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                                     borderRadius: BorderRadius.circular(16),
                                     boxShadow: [
                                       BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.04),
+                                        color: Colors.black
+                                            .withValues(alpha: 0.04),
                                         blurRadius: 10,
                                         offset: const Offset(0, 2),
                                       ),
                                     ],
                                   ),
                                   child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
                                     children: [
                                       Row(
-                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                        mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                         children: [
                                           Expanded(
                                             child: Text(
                                               notif.title,
-                                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: AppColors.darkSlate),
+                                              style: const TextStyle(
+                                                  fontWeight: FontWeight.bold,
+                                                  fontSize: 15,
+                                                  color: AppColors.darkSlate),
                                             ),
                                           ),
-                                          const Icon(Icons.campaign_rounded, color: AppColors.primaryAmber, size: 20),
+                                          const Icon(Icons.campaign_rounded,
+                                              color: AppColors.primaryAmber,
+                                              size: 20),
                                         ],
                                       ),
                                       const SizedBox(height: 6),
                                       Text(
                                         notif.message,
-                                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 13, height: 1.4),
+                                        style: const TextStyle(
+                                            color: AppColors.textSecondary,
+                                            fontSize: 13,
+                                            height: 1.4),
                                       ),
                                       const SizedBox(height: 8),
                                       Align(
                                         alignment: Alignment.centerLeft,
                                         child: Text(
                                           '${notif.createdAt.hour}:${notif.createdAt.minute.toString().padLeft(2, '0')}',
-                                          style: const TextStyle(color: Colors.grey, fontSize: 11),
+                                          style: const TextStyle(
+                                              color: Colors.grey, fontSize: 11),
                                         ),
                                       ),
                                     ],
@@ -508,7 +574,8 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
         return Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+            shape:
+                RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
             title: Row(
               children: [
                 Container(
@@ -517,30 +584,37 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                     color: AppColors.primaryAmber.withValues(alpha: 0.1),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(Icons.campaign_rounded, color: AppColors.primaryAmber, size: 24),
+                  child: const Icon(Icons.campaign_rounded,
+                      color: AppColors.primaryAmber, size: 24),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
                     notif.title,
-                    style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17, color: AppColors.darkSlate),
+                    style: const TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 17,
+                        color: AppColors.darkSlate),
                   ),
                 ),
               ],
             ),
             content: Text(
               notif.message,
-              style: const TextStyle(fontSize: 14, color: AppColors.textSecondary, height: 1.4),
+              style: const TextStyle(
+                  fontSize: 14, color: AppColors.textSecondary, height: 1.4),
             ),
             actions: [
               ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryAmber,
                   foregroundColor: AppColors.darkSlate,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
                 ),
                 onPressed: () => Navigator.pop(ctx),
-                child: const Text('حسناً، فهمت', style: TextStyle(fontWeight: FontWeight.bold)),
+                child: const Text('حسناً',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
               ),
             ],
           ),

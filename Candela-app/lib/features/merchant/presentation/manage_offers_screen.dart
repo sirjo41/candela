@@ -542,16 +542,18 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
   }
 
   Widget _buildOffersList(BuildContext context, List<MerchantOfferItem> offers, MerchantProvider merchant) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     if (offers.isEmpty) {
       return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.campaign_outlined, size: 56, color: AppColors.textMuted.withValues(alpha: 0.5)),
+            Icon(Icons.campaign_outlined, size: 56, color: isDark ? Colors.white38 : AppColors.textMuted.withValues(alpha: 0.5)),
             const SizedBox(height: 12),
-            const Text(
+            Text(
               'لا توجد عروض ترويجية في هذه الفئة.',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
+              style: TextStyle(color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary, fontSize: 14),
             ),
             const SizedBox(height: 16),
             ElevatedButton.icon(
@@ -577,10 +579,16 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
         final isActive = offer.status == 'active';
 
         return Card(
+          color: isDark ? AppColors.darkSlateCard : Colors.white,
           margin: const EdgeInsets.only(bottom: 14),
+          elevation: isDark ? 0 : 2,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            side: BorderSide(color: isActive ? AppColors.primaryAmber.withValues(alpha: 0.4) : AppColors.borderGrey),
+            side: BorderSide(
+              color: isDark
+                  ? (isActive ? AppColors.primaryAmber.withValues(alpha: 0.5) : AppColors.darkSlateBorder)
+                  : (isActive ? AppColors.primaryAmber.withValues(alpha: 0.4) : AppColors.borderGrey),
+            ),
           ),
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -598,10 +606,10 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                         children: [
                           Text(
                             offer.title,
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.bold,
-                              color: AppColors.darkSlate,
+                              color: isDark ? Colors.white : AppColors.darkSlate,
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -610,19 +618,26 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: AppColors.darkSlate.withValues(alpha: 0.08),
+                                  color: isDark ? Colors.white.withValues(alpha: 0.1) : AppColors.darkSlate.withValues(alpha: 0.08),
                                   borderRadius: BorderRadius.circular(6),
                                 ),
                                 child: Text(
                                   offer.category,
-                                  style: const TextStyle(fontSize: 11, color: AppColors.darkSlate, fontWeight: FontWeight.w600),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark ? AppColors.primaryAmber : AppColors.darkSlate,
+                                    fontWeight: FontWeight.w600,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   offer.branches.first,
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+                                  ),
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
@@ -660,7 +675,9 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                       decoration: BoxDecoration(
-                        color: isActive ? AppColors.successGreenLight : Colors.grey.shade200,
+                        color: isActive
+                            ? (isDark ? AppColors.successGreen.withValues(alpha: 0.18) : AppColors.successGreenLight)
+                            : (isDark ? Colors.white.withValues(alpha: 0.08) : Colors.grey.shade200),
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Row(
@@ -673,7 +690,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                           Text(
                             isActive ? 'نشط' : 'متوقف',
                             style: TextStyle(
-                              color: isActive ? AppColors.successGreen : Colors.grey.shade700,
+                              color: isActive ? AppColors.successGreen : (isDark ? Colors.white60 : Colors.grey.shade700),
                               fontWeight: FontWeight.bold,
                               fontSize: 11,
                             ),
@@ -690,8 +707,9 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
-                    color: AppColors.darkSlate,
+                    color: isDark ? const Color(0xFF0F172A) : AppColors.darkSlate,
                     borderRadius: BorderRadius.circular(14),
+                    border: isDark ? Border.all(color: AppColors.darkSlateBorder) : null,
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
@@ -720,7 +738,11 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                         ),
                         Text(
                           isActive ? 'إيقاف' : 'تفعيل',
-                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: AppColors.darkSlate),
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? Colors.white70 : AppColors.darkSlate,
+                          ),
                         ),
                       ],
                     ),
@@ -730,11 +752,17 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                         OutlinedButton.icon(
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            side: const BorderSide(color: AppColors.darkSlate),
+                            side: BorderSide(color: isDark ? AppColors.primaryAmber.withValues(alpha: 0.6) : AppColors.darkSlate),
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
-                          icon: const Icon(Icons.edit_outlined, size: 15, color: AppColors.darkSlate),
-                          label: const Text('تعديل', style: TextStyle(fontSize: 11.5, color: AppColors.darkSlate)),
+                          icon: Icon(Icons.edit_outlined, size: 15, color: isDark ? AppColors.primaryAmber : AppColors.darkSlate),
+                          label: Text(
+                            'تعديل',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              color: isDark ? AppColors.primaryAmber : AppColors.darkSlate,
+                            ),
+                          ),
                           onPressed: () => _showEditModal(context, offer),
                         ),
                         const SizedBox(width: 6),

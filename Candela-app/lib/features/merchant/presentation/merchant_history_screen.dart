@@ -21,8 +21,10 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Provider.of<MerchantProvider>(context, listen: false).fetchRedemptionHistory();
-      Provider.of<MerchantProvider>(context, listen: false).fetchDashboardMetrics();
+      Provider.of<MerchantProvider>(context, listen: false)
+          .fetchRedemptionHistory();
+      Provider.of<MerchantProvider>(context, listen: false)
+          .fetchDashboardMetrics();
     });
   }
 
@@ -45,16 +47,25 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
           if (_searchQuery.isEmpty) return true;
           final q = _searchQuery.toLowerCase();
           final cName = (item['customer_name'] ?? '').toString().toLowerCase();
-          final cPhone = (item['customer_phone'] ?? '').toString().toLowerCase();
+          final cPhone =
+              (item['customer_phone'] ?? '').toString().toLowerCase();
           final cTitle = (item['coupon_title'] ?? '').toString().toLowerCase();
           final cCode = (item['coupon_code'] ?? '').toString().toLowerCase();
           final bName = (item['branch_name'] ?? '').toString().toLowerCase();
-          return cName.contains(q) || cPhone.contains(q) || cTitle.contains(q) || cCode.contains(q) || bName.contains(q);
+          return cName.contains(q) ||
+              cPhone.contains(q) ||
+              cTitle.contains(q) ||
+              cCode.contains(q) ||
+              bName.contains(q);
         }).toList();
 
         final totalCount = summary['total_redemptions'] ?? history.length;
-        final double totalFees = (summary['total_charged_fees'] as num?)?.toDouble() ??
-            history.fold<double>(0.0, (double sum, dynamic i) => sum + (((i['charged_fee'] as num?)?.toDouble()) ?? 0.0));
+        final double totalFees = (summary['total_charged_fees'] as num?)
+                ?.toDouble() ??
+            history.fold<double>(
+                0.0,
+                (double sum, dynamic i) =>
+                    sum + (((i['charged_fee'] as num?)?.toDouble()) ?? 0.0));
         final todayCount = summary['today_redemptions'] ?? 0;
 
         return RefreshIndicator(
@@ -101,11 +112,13 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                           ],
                         ),
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                           decoration: BoxDecoration(
                             color: AppColors.darkSlateCard,
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppColors.darkSlateBorder),
+                            border:
+                                Border.all(color: AppColors.darkSlateBorder),
                           ),
                           child: Text(
                             '$totalCount ${loc.tr('total_redemptions')}',
@@ -157,7 +170,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                         Expanded(
                           child: _buildMetricCard(
                             title: loc.tr('wallet_balance'),
-                            value: '${merchant.walletBalance.toStringAsFixed(2)} د.ل',
+                            value:
+                                '${merchant.walletBalance.toStringAsFixed(2)} د.ل',
                             icon: Icons.account_balance_rounded,
                             accentColor: AppColors.copperOrange,
                           ),
@@ -177,15 +191,21 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       child: Row(
                         children: [
-                          const Icon(Icons.search_rounded, color: AppColors.darkTextSecondary, size: 22),
+                          const Icon(Icons.search_rounded,
+                              color: AppColors.darkTextSecondary, size: 22),
                           const SizedBox(width: 10),
                           Expanded(
                             child: TextField(
                               controller: _searchController,
-                              style: const TextStyle(color: Colors.white, fontSize: 13),
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 13),
                               decoration: InputDecoration(
-                                hintText: loc.isArabic ? 'ابحث باسم العميل، الهاتف، أو كود الكوبون...' : 'Search by customer, phone, or coupon code...',
-                                hintStyle: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 13),
+                                hintText: loc.isArabic
+                                    ? 'ابحث باسم العميل، الهاتف، أو كود الكوبون...'
+                                    : 'Search by customer, phone, or coupon code...',
+                                hintStyle: const TextStyle(
+                                    color: AppColors.darkTextSecondary,
+                                    fontSize: 13),
                                 border: InputBorder.none,
                                 enabledBorder: InputBorder.none,
                                 focusedBorder: InputBorder.none,
@@ -200,7 +220,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                           ),
                           if (_searchQuery.isNotEmpty)
                             IconButton(
-                              icon: const Icon(Icons.clear_rounded, color: Colors.white70, size: 18),
+                              icon: const Icon(Icons.clear_rounded,
+                                  color: Colors.white70, size: 18),
                               onPressed: () {
                                 _searchController.clear();
                                 setState(() {
@@ -218,7 +239,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                       const Center(
                         child: Padding(
                           padding: EdgeInsets.all(40),
-                          child: CircularProgressIndicator(color: AppColors.darkAmberAccent),
+                          child: CircularProgressIndicator(
+                              color: AppColors.darkAmberAccent),
                         ),
                       )
                     else if (filtered.isEmpty)
@@ -232,17 +254,27 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                         ),
                         child: Column(
                           children: [
-                            const Icon(Icons.history_toggle_off_rounded, color: AppColors.darkTextSecondary, size: 48),
+                            const Icon(Icons.history_toggle_off_rounded,
+                                color: AppColors.darkTextSecondary, size: 48),
                             const SizedBox(height: 12),
                             Text(
-                              loc.isArabic ? 'لا توجد سجلات استرداد مسجلة' : 'No redemption records found',
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
+                              loc.isArabic
+                                  ? 'لا توجد سجلات استرداد مسجلة'
+                                  : 'No redemption records found',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 15),
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              loc.isArabic ? 'ستظهر هنا تفاصيل الكوبونات المستردة فور مسحها في الفروع.' : 'Redemptions will appear here after customers scan at your branches.',
+                              loc.isArabic
+                                  ? 'ستظهر هنا تفاصيل الكوبونات المستردة فور مسحها في الفروع.'
+                                  : 'Redemptions will appear here after customers scan at your branches.',
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 12),
+                              style: const TextStyle(
+                                  color: AppColors.darkTextSecondary,
+                                  fontSize: 12),
                             ),
                           ],
                         ),
@@ -254,14 +286,19 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                         itemCount: filtered.length,
                         itemBuilder: (context, index) {
                           final item = filtered[index];
-                          final cName = item['customer_name'] ?? 'عميل كانديلا';
-                          final cPhone = item['customer_phone'] ?? '—';
-                          final couponTitle = item['coupon_title'] ?? 'كوبون توفير';
-                          final couponCode = item['coupon_code'] ?? 'CPN';
-                          final branchName = item['branch_name'] ?? 'الفرع الرئيسي';
-                          final fee = (item['charged_fee'] as num?)?.toDouble() ?? 5.00;
-                          final points = (item['points_awarded'] as num?)?.toInt() ?? 50;
-                          final timestamp = item['redeemed_at_formatted'] ?? item['redeemed_at'] ?? 'الآن';
+                          final cName = (item['customer_name'] ?? 'عميل').toString();
+                          final cPhone = (item['customer_phone'] ?? '').toString();
+                          final couponTitle =
+                              (item['coupon_title'] ?? 'كوبون').toString();
+                          final couponCode = (item['coupon_code'] ?? '').toString();
+                          final branchName =
+                              (item['branch_name'] ?? '').toString();
+                          final fee = (item['charged_fee'] as num?)?.toDouble();
+                          final points =
+                              (item['points_awarded'] as num?)?.toInt();
+                          final timestamp = item['redeemed_at_formatted'] ??
+                              item['redeemed_at'] ??
+                              '';
 
                           return Container(
                             margin: const EdgeInsets.only(bottom: 12),
@@ -269,7 +306,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                             decoration: BoxDecoration(
                               color: AppColors.darkSlateCard,
                               borderRadius: BorderRadius.circular(18),
-                              border: Border.all(color: AppColors.darkSlateBorder),
+                              border:
+                                  Border.all(color: AppColors.darkSlateBorder),
                               boxShadow: [
                                 BoxShadow(
                                   color: Colors.black.withValues(alpha: 0.15),
@@ -283,15 +321,19 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                               children: [
                                 // Top row: Customer Name & Timestamp
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Row(
                                       children: [
                                         CircleAvatar(
                                           radius: 18,
-                                          backgroundColor: AppColors.darkSlateSurface,
+                                          backgroundColor:
+                                              AppColors.darkSlateSurface,
                                           child: Text(
-                                            cName.isNotEmpty ? cName[0].toUpperCase() : 'U',
+                                            cName.isNotEmpty
+                                                ? cName[0].toUpperCase()
+                                                : 'U',
                                             style: const TextStyle(
                                               color: AppColors.darkAmberAccent,
                                               fontWeight: FontWeight.bold,
@@ -301,7 +343,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                                         ),
                                         const SizedBox(width: 10),
                                         Column(
-                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
                                           children: [
                                             Text(
                                               cName,
@@ -314,7 +357,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                                             Text(
                                               cPhone,
                                               style: const TextStyle(
-                                                color: AppColors.darkTextSecondary,
+                                                color:
+                                                    AppColors.darkTextSecondary,
                                                 fontSize: 11.5,
                                               ),
                                             ),
@@ -323,19 +367,28 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                                       ],
                                     ),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                      padding: const EdgeInsets.symmetric(
+                                          horizontal: 8, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: AppColors.darkSlateSurface,
                                         borderRadius: BorderRadius.circular(8),
                                       ),
                                       child: Row(
                                         children: [
-                                          const Icon(Icons.access_time_rounded, color: AppColors.darkTextSecondary, size: 12),
+                                          const Icon(Icons.access_time_rounded,
+                                              color:
+                                                  AppColors.darkTextSecondary,
+                                              size: 12),
                                           const SizedBox(width: 4),
                                           Text(
-                                            timestamp.toString().length > 16 ? timestamp.toString().substring(0, 16) : timestamp.toString(),
+                                            timestamp.toString().length > 16
+                                                ? timestamp
+                                                    .toString()
+                                                    .substring(0, 16)
+                                                : timestamp.toString(),
                                             style: const TextStyle(
-                                              color: AppColors.darkTextSecondary,
+                                              color:
+                                                  AppColors.darkTextSecondary,
                                               fontSize: 11,
                                             ),
                                           ),
@@ -345,16 +398,20 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 12),
-                                const Divider(color: AppColors.darkSlateBorder, height: 1),
+                                const Divider(
+                                    color: AppColors.darkSlateBorder,
+                                    height: 1),
                                 const SizedBox(height: 12),
 
                                 // Middle Row: Coupon details & Branch
                                 Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Expanded(
                                       child: Column(
-                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
                                         children: [
                                           Text(
                                             couponTitle,
@@ -369,28 +426,42 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
                                           Row(
                                             children: [
                                               Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2),
                                                 decoration: BoxDecoration(
-                                                  color: AppColors.darkAmberAccent.withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(6),
+                                                  color: AppColors
+                                                      .darkAmberAccent
+                                                      .withValues(alpha: 0.15),
+                                                  borderRadius:
+                                                      BorderRadius.circular(6),
                                                 ),
                                                 child: Text(
                                                   couponCode,
                                                   style: const TextStyle(
-                                                    color: AppColors.darkAmberAccent,
+                                                    color: AppColors
+                                                        .darkAmberAccent,
                                                     fontSize: 10.5,
                                                     fontWeight: FontWeight.bold,
                                                   ),
                                                 ),
                                               ),
                                               const SizedBox(width: 8),
-                                              Icon(Icons.store_rounded, color: AppColors.darkTextSecondary, size: 13),
+                                              const Icon(Icons.store_rounded,
+                                                  color: AppColors
+                                                      .darkTextSecondary,
+                                                  size: 13),
                                               const SizedBox(width: 3),
                                               Expanded(
                                                 child: Text(
                                                   branchName,
-                                                  style: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 11),
-                                                  overflow: TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                      color: AppColors
+                                                          .darkTextSecondary,
+                                                      fontSize: 11),
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                             ],
@@ -401,32 +472,39 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
 
                                     // Fee & Points Badges
                                     Column(
-                                      crossAxisAlignment: CrossAxisAlignment.end,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.end,
                                       children: [
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: AppColors.successGreen.withValues(alpha: 0.15),
-                                            borderRadius: BorderRadius.circular(8),
-                                          ),
-                                          child: Text(
-                                            '+$points PTS',
-                                            style: const TextStyle(
-                                              color: AppColors.successGreen,
-                                              fontWeight: FontWeight.bold,
-                                              fontSize: 11,
+                                        if (points != null)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                                horizontal: 8, vertical: 3),
+                                            decoration: BoxDecoration(
+                                              color: AppColors.successGreen
+                                                  .withValues(alpha: 0.15),
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              '+$points نقطة',
+                                              style: const TextStyle(
+                                                color: AppColors.successGreen,
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 11,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                        const SizedBox(height: 4),
-                                        Text(
-                                          '-${fee.toStringAsFixed(2)} د.ل',
-                                          style: const TextStyle(
-                                            color: AppColors.darkAmberAccent,
-                                            fontWeight: FontWeight.w900,
-                                            fontSize: 13,
+                                        if (fee != null) ...[
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            '-${fee.toStringAsFixed(2)} د.ل',
+                                            style: const TextStyle(
+                                              color: AppColors.darkAmberAccent,
+                                              fontWeight: FontWeight.w900,
+                                              fontSize: 13,
+                                            ),
                                           ),
-                                        ),
+                                        ],
                                       ],
                                     ),
                                   ],
@@ -467,7 +545,8 @@ class _MerchantHistoryScreenState extends State<MerchantHistoryScreen> {
             children: [
               Text(
                 title,
-                style: const TextStyle(color: AppColors.darkTextSecondary, fontSize: 11.5),
+                style: const TextStyle(
+                    color: AppColors.darkTextSecondary, fontSize: 11.5),
               ),
               Icon(icon, color: accentColor, size: 18),
             ],

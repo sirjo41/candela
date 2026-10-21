@@ -360,7 +360,7 @@ class MerchantProvider extends ChangeNotifier {
     } catch (e) {
       return VerificationResult(
         isSuccess: false,
-        message: 'فشل الاتصال بخادم واجهة: ${e.toString()}',
+        message: 'تعذر الاتصال. حاول مرة أخرى.',
         errorCode: 'SERVER_ERROR',
       );
     }

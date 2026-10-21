@@ -4,6 +4,7 @@ import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../providers/merchant_provider.dart';
 import 'widgets/quick_action_card.dart';
+import 'qr_scanner_screen.dart';
 
 /// Merchant Dashboard Screen matching screenshot reference IMG-20260725-WA0001.jpg
 /// Displays store status, summary cards, and mobile-responsive 6-tile quick actions grid in RTL mode.
@@ -18,6 +19,10 @@ class MerchantDashboardScreen extends StatelessWidget {
   });
 
   void _showPricingPlansModal(BuildContext context) {
+    final merchant = Provider.of<MerchantProvider>(context, listen: false);
+    final createFee = merchant.creationFeeRate;
+    final redeemFee = merchant.redemptionFeeRate;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -31,79 +36,79 @@ class MerchantDashboardScreen extends StatelessWidget {
               color: AppColors.darkSlate,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white30,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white30,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'الأسعار وباقات اشتراكات التجار',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'رسوم المتجر',
+                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 16),
+                _buildFeeRow(
+                  'إطلاق عرض',
+                  createFee > 0
+                      ? CurrencyFormatter.format(createFee, isArabic: true)
+                      : 'حسب الحساب',
+                ),
+                const SizedBox(height: 10),
+                _buildFeeRow(
+                  'استرداد كوبون',
+                  redeemFee > 0
+                      ? CurrencyFormatter.format(redeemFee, isArabic: true)
+                      : 'حسب الحساب',
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryAmber,
+                    foregroundColor: AppColors.darkSlate,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'اختر الباقة المناسبة لنشاطك التجاري لزيادة نسبة المبيعات وتخفيض رسوم الإنشاء.',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 20),
-
-                  _buildPlanCard(
-                    title: 'الباقة الأساسية (Standard)',
-                    price: 'مجاناً',
-                    features: ['رسوم إنشاء العرض: 50.00 د.ل', 'رسوم التحقق: 5.00 د.ل', 'دعم الفروع حتى 3 فروع'],
-                    isCurrent: true,
-                    onSelect: () => Navigator.pop(ctx),
-                  ),
-                  const SizedBox(height: 12),
-
-                  _buildPlanCard(
-                    title: 'الباقة الذهبية (Gold Partner)',
-                    price: '250.00 د.ل / شهرياً',
-                    features: ['خصم 50% على رسوم الإنشاء (25.00 د.ل)', 'أولوية الظهور في الصفحة الرئيسية للعملاء', 'فروع غير محدودة وشارات التاجر المعتمد'],
-                    isCurrent: false,
-                    onSelect: () {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم إرسال طلب الاشتراك في الباقة الذهبية إلى خدمة العملاء.')),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryAmber,
-                      foregroundColor: AppColors.darkSlate,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('إغلاق', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('إغلاق', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _buildFeeRow(String label, String value) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.darkBackground,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(value, style: const TextStyle(color: AppColors.primaryAmber, fontWeight: FontWeight.bold)),
+        ],
+      ),
     );
   }
 
   void _showEventsModal(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
         return Directionality(
@@ -114,180 +119,45 @@ class MerchantDashboardScreen extends StatelessWidget {
               color: AppColors.darkSlate,
               borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
             ),
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 40,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: Colors.white30,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.white30,
+                      borderRadius: BorderRadius.circular(2),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'الفعاليات والحملات الموسمية',
-                    style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 20),
+                const Icon(Icons.event_busy_rounded, color: Colors.white54, size: 40),
+                const SizedBox(height: 12),
+                const Text(
+                  'لا توجد حملات حالياً',
+                  style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 20),
+                ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryAmber,
+                    foregroundColor: AppColors.darkSlate,
+                    minimumSize: const Size.fromHeight(48),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'انضم للحملات الترويجية الكبرى لزيادة وصول عروضك لآلاف العملاء.',
-                    style: TextStyle(color: Colors.white70, fontSize: 13),
-                  ),
-                  const SizedBox(height: 20),
-
-                  _buildEventItem(
-                    title: 'مهرجان الصيف للتذوق والتسوق 2026',
-                    dates: '1 أغسطس - 31 أغسطس',
-                    badge: 'نشط حالياً',
-                    onJoin: () {
-                      Navigator.pop(ctx);
-                      onLaunchOffer();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-
-                  _buildEventItem(
-                    title: 'حملة العودة للمدارس والجامعات',
-                    dates: '15 سبتمبر - 30 سبتمبر',
-                    badge: 'قريباً',
-                    onJoin: () {
-                      Navigator.pop(ctx);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('تم تسجيل اهتمامك بالحملة! سيتم إشعاراتك عند فتح باب الاشتراك.')),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 20),
-
-                  ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryAmber,
-                      foregroundColor: AppColors.darkSlate,
-                      minimumSize: const Size.fromHeight(48),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                    ),
-                    onPressed: () => Navigator.pop(ctx),
-                    child: const Text('إغلاق', style: TextStyle(fontWeight: FontWeight.bold)),
-                  ),
-                ],
-              ),
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    onLaunchOffer();
+                  },
+                  child: const Text('إطلاق عرض', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+              ],
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildPlanCard({
-    required String title,
-    required String price,
-    required List<String> features,
-    required bool isCurrent,
-    required VoidCallback onSelect,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.darkBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: isCurrent ? AppColors.primaryAmber : Colors.white24,
-          width: isCurrent ? 2 : 1,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-              Text(price, style: const TextStyle(color: AppColors.primaryAmber, fontWeight: FontWeight.bold, fontSize: 14)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ...features.map(
-            (f) => Padding(
-              padding: const EdgeInsets.only(bottom: 4),
-              child: Row(
-                children: [
-                  const Icon(Icons.check_circle_rounded, color: AppColors.successGreen, size: 16),
-                  const SizedBox(width: 8),
-                  Text(f, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(
-                foregroundColor: isCurrent ? AppColors.successGreen : AppColors.primaryAmber,
-                side: BorderSide(color: isCurrent ? AppColors.successGreen : AppColors.primaryAmber),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-              ),
-              onPressed: onSelect,
-              child: Text(isCurrent ? 'باقتك الحالية' : 'الاشتراك في الباقة'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildEventItem({
-    required String title,
-    required String dates,
-    required String badge,
-    required VoidCallback onJoin,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: AppColors.darkBackground,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: Colors.white12),
-      ),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.primaryAmber.withValues(alpha: 0.15),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.stars_rounded, color: AppColors.primaryAmber, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
-                const SizedBox(height: 2),
-                Text(dates, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-              ],
-            ),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.primaryAmber,
-              foregroundColor: AppColors.darkSlate,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-            ),
-            onPressed: onJoin,
-            child: const Text('المشاركة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
-          ),
-        ],
-      ),
     );
   }
 
@@ -393,7 +263,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     const Text(
-                                      'لوحة تحكم التاجر وإدارة الفروع',
+                                      'لوحة المتجر',
                                       style: TextStyle(color: Colors.white70, fontSize: 12),
                                     ),
                                   ],
@@ -407,13 +277,14 @@ class MerchantDashboardScreen extends StatelessWidget {
                         // 2. Summary Metrics Cards Row (Mobile Responsive)
                         Row(
                           children: [
-                            // Card 1: Active Offers Count
+                            // Card 1: Active Offers Count (Tapping navigates to Manage Offers tab 1)
                             Expanded(
                               child: _buildMetricCard(
                                 title: 'العروض النشطة',
                                 value: '${merchant.activeOffersCount}',
                                 icon: Icons.local_offer_rounded,
                                 color: AppColors.primaryAmber,
+                                onTap: () => onNavigateTab(1),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -466,13 +337,14 @@ class MerchantDashboardScreen extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(width: 8),
-                            // Card 3: Wallet Balance in D.L
+                            // Card 3: Wallet Balance in D.L (Tapping navigates to Wallet / History tab 3)
                             Expanded(
                               child: _buildMetricCard(
                                 title: 'رصيد المحفظة',
                                 value: CurrencyFormatter.format(merchant.walletBalance, isArabic: true),
                                 icon: Icons.account_balance_wallet_rounded,
                                 color: AppColors.primaryAmberDark,
+                                onTap: () => onNavigateTab(3),
                               ),
                             ),
                           ],
@@ -482,7 +354,7 @@ class MerchantDashboardScreen extends StatelessWidget {
 
                         // 3. Quick Actions Menu Header
                         const Text(
-                          'الخدمات والإجراءات السريعة',
+                          'إجراءات سريعة',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
@@ -503,42 +375,43 @@ class MerchantDashboardScreen extends StatelessWidget {
                             // 1. My Store (متجري) -> Navigates to Settings & Store Profile (Tab index 4)
                             QuickActionCard(
                               title: 'متجري',
-                              subtitle: 'إدارة البيانات والفروع',
+                              subtitle: 'الحساب والإعدادات',
                               icon: Icons.storefront_rounded,
                               onTap: () => onNavigateTab(4),
                             ),
-                            // 2. Manage Offers (إدارة العروض) -> Opens Manage Offers & Analytics (Tab index 1)
                             QuickActionCard(
                               title: 'إدارة العروض',
-                              subtitle: 'تعديل وإنشاء العروض',
+                              subtitle: 'تعديل العروض',
                               icon: Icons.campaign_rounded,
                               onTap: () => onNavigateTab(1),
                             ),
-                            // 3. Scan QR (مسح الكود / التحقق) -> Navigates to QR Scanner (Tab index 2)
                             QuickActionCard(
-                              title: 'مسح الكود',
-                              subtitle: 'التحقق من الكوبونات',
+                              title: 'مسح كوبون',
+                              subtitle: 'تحقق من كوبون العميل',
                               icon: Icons.qr_code_scanner_rounded,
-                              onTap: () => onNavigateTab(2),
+                              onTap: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => const QrScannerScreen()),
+                                );
+                              },
                             ),
-                            // 4. Pricing & Plans (الأسعار) -> Opens Pricing Plans Modal
                             QuickActionCard(
-                              title: 'الأسعار',
-                              subtitle: 'باقات اشتراك التجار',
+                              title: 'الرسوم',
+                              subtitle: 'رسوم الإطلاق والاسترداد',
                               icon: Icons.sell_rounded,
                               onTap: () => _showPricingPlansModal(context),
                             ),
-                            // 5. Events & Campaigns (الفعاليات) -> Opens Events Modal
                             QuickActionCard(
-                              title: 'الفعاليات',
-                              subtitle: 'الحملات الموسمية',
-                              icon: Icons.event_rounded,
-                              onTap: () => _showEventsModal(context),
+                              title: 'رمز المتجر',
+                              subtitle: 'اعرضه للعملاء',
+                              icon: Icons.qr_code_rounded,
+                              onTap: () => onNavigateTab(2),
                             ),
-                            // 6. Merchant Wallet (المحفظة) -> Navigates to Wallet Tab (Tab index 3)
                             QuickActionCard(
                               title: 'المحفظة',
-                              subtitle: 'شحن ورصيد العمليات',
+                              subtitle: 'الرصيد والسجل',
                               icon: Icons.account_balance_wallet_rounded,
                               onTap: () => onNavigateTab(3),
                             ),
@@ -561,8 +434,9 @@ class MerchantDashboardScreen extends StatelessWidget {
     required String value,
     required IconData icon,
     required Color color,
+    VoidCallback? onTap,
   }) {
-    return Container(
+    Widget card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -607,5 +481,17 @@ class MerchantDashboardScreen extends StatelessWidget {
         ],
       ),
     );
+
+    if (onTap != null) {
+      return Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: card,
+        ),
+      );
+    }
+    return card;
   }
 }

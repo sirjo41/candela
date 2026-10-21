@@ -6,12 +6,38 @@ import '../../models/offer_model.dart';
 class OfferCard extends StatelessWidget {
   final OfferModel offer;
   final VoidCallback onClaim;
+  final VoidCallback? onShowQr;
 
   const OfferCard({
     super.key,
     required this.offer,
     required this.onClaim,
+    this.onShowQr,
   });
+
+  /// Category icon helper
+  IconData _getCategoryIcon(String cat) {
+    final c = cat.toLowerCase();
+    if (c.contains('مطعم') || c.contains('طعام') || c.contains('وجب') || c.contains('food') || c.contains('restaurant')) {
+      return Icons.restaurant_rounded;
+    }
+    if (c.contains('ملابس') || c.contains('أزياء') || c.contains('cloth') || c.contains('fashion')) {
+      return Icons.checkroom_rounded;
+    }
+    if (c.contains('إلكترون') || c.contains('tech') || c.contains('device')) {
+      return Icons.devices_rounded;
+    }
+    if (c.contains('جمال') || c.contains('عطور') || c.contains('beauty')) {
+      return Icons.face_retouching_natural_rounded;
+    }
+    if (c.contains('رياض') || c.contains('sport') || c.contains('gym')) {
+      return Icons.fitness_center_rounded;
+    }
+    if (c.contains('سفر') || c.contains('travel') || c.contains('flight')) {
+      return Icons.flight_takeoff_rounded;
+    }
+    return Icons.local_offer_rounded;
+  }
 
   /// Formats remaining duration into DD:HH:MM:SS string
   String _formatTimer(Duration duration) {
@@ -67,198 +93,244 @@ class OfferCard extends StatelessWidget {
           ),
         ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Card Header Bar: Badge + Countdown Timer Pill
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                // Percentage Off Badge
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                  decoration: BoxDecoration(
-                    color: AppColors.primaryAmber,
-                    borderRadius: BorderRadius.circular(10),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryAmber.withValues(alpha: 0.3),
-                        blurRadius: 6,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    offer.discountBadge,
-                    style: const TextStyle(
-                      color: AppColors.darkSlate,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-
-                // Countdown Timer Chip
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: timerBg,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.timer_outlined,
-                        size: 14,
-                        color: timerColor,
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        _formatTimer(remaining),
-                        style: TextStyle(
-                          color: timerColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 12,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          // Main Offer Details Body
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  offer.storeName,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: titleColor,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                // Branch Location
-                Row(
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: offer.isClaimed ? onShowQr : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Card Header Bar: Badge + Category Chip + Countdown Timer Pill
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(
-                      Icons.location_on_outlined,
-                      size: 15,
-                      color: subtitleColor,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: Text(
-                        offer.branchLocation,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: subtitleColor,
-                          fontWeight: FontWeight.w500,
+                    Row(
+                      children: [
+                        // Percentage Off Badge
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                          decoration: BoxDecoration(
+                            color: AppColors.primaryAmber,
+                            borderRadius: BorderRadius.circular(10),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryAmber.withValues(alpha: 0.3),
+                                blurRadius: 6,
+                                offset: const Offset(0, 2),
+                              ),
+                            ],
+                          ),
+                          child: Text(
+                            offer.discountBadge,
+                            style: const TextStyle(
+                              color: AppColors.darkSlate,
+                              fontWeight: FontWeight.w900,
+                              fontSize: 12.5,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                        if (offer.category.isNotEmpty) ...[
+                          const SizedBox(width: 8),
+                          // Category Chip (مطاعم / ملابس / إلكترونيات...)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: isDark ? Colors.white.withValues(alpha: 0.08) : AppColors.darkSlate.withValues(alpha: 0.06),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  _getCategoryIcon(offer.category),
+                                  size: 13,
+                                  color: AppColors.primaryAmber,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  offer.category,
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark ? Colors.white70 : AppColors.darkSlate,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+
+                    // Countdown Timer Chip
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: timerBg,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.timer_outlined,
+                            size: 13,
+                            color: timerColor,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            _formatTimer(remaining),
+                            style: TextStyle(
+                              color: timerColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 11.5,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
-                if (offer.description.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Text(
-                    offer.description,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: subtitleColor,
+              ),
+
+              // Main Offer Details Body
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      offer.storeName,
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: titleColor,
+                        height: 1.2,
+                      ),
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          Divider(height: 20, color: dividerColor),
-
-          // Footer: Price Comparison in D.L & Claim Button
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                // Clean Discount Badge Display (e.g. "وفر حتى 20%" or "وفر حتى 10 د.ل")
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.stars_rounded, color: AppColors.copperOrange, size: 18),
-                      const SizedBox(width: 6),
-                      Text(
-                        offer.discountBadge,
-                        style: TextStyle(
-                          color: badgeTextColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13.5,
+                    const SizedBox(height: 4),
+                    // Branch Location
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.location_on_outlined,
+                          size: 15,
+                          color: subtitleColor,
                         ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            offer.branchLocation,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: subtitleColor,
+                              fontWeight: FontWeight.w500,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (offer.description.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        offer.description,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: subtitleColor,
+                        ),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ],
-                  ),
+                  ],
                 ),
+              ),
 
-                // Claim Action Button
-                ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: offer.isClaimed
-                        ? AppColors.successGreen
-                        : (isExpired ? Colors.grey : AppColors.primaryAmber),
-                    foregroundColor: offer.isClaimed ? Colors.white : AppColors.darkSlate,
-                    elevation: offer.isClaimed ? 0 : 2,
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: (offer.isClaimed || isExpired) ? null : onClaim,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        offer.isClaimed
-                            ? Icons.check_circle_rounded
-                            : Icons.add_to_photos_rounded,
-                        size: 16,
-                        color: offer.isClaimed ? Colors.white : AppColors.darkSlate,
+              Divider(height: 20, color: dividerColor),
+
+              // Footer: Price Comparison in D.L & Claim / View QR Button
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    // Clean Discount Badge Display (e.g. "وفر حتى 20%" or "وفر حتى 10 د.ل")
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: badgeBg,
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        offer.isClaimed ? 'Claimed' : 'Claim Offer',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
-                          color: offer.isClaimed ? Colors.white : AppColors.darkSlate,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.stars_rounded, color: AppColors.copperOrange, size: 18),
+                          const SizedBox(width: 6),
+                          Text(
+                            offer.discountBadge,
+                            style: TextStyle(
+                              color: badgeTextColor,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Action Button (Claim Offer or View QR Code if claimed)
+                    ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: offer.isClaimed
+                            ? AppColors.copperOrange
+                            : (isExpired ? Colors.grey : AppColors.primaryAmber),
+                        foregroundColor: Colors.white,
+                        elevation: offer.isClaimed ? 2 : 2,
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                    ],
-                  ),
+                      onPressed: isExpired
+                          ? null
+                          : (offer.isClaimed ? onShowQr : onClaim),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            offer.isClaimed
+                                ? Icons.qr_code_rounded
+                                : Icons.add_to_photos_rounded,
+                            size: 16,
+                            color: offer.isClaimed ? Colors.white : AppColors.darkSlate,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            offer.isClaimed ? 'عرض QR' : 'احجز العرض',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13,
+                              color: offer.isClaimed ? Colors.white : AppColors.darkSlate,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }

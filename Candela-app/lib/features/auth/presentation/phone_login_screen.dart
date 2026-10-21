@@ -133,7 +133,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     ),
                     SizedBox(height: logoBottomGap),
                     Text(
-                      'CandelaSmart',
+                      'Candela',
                       style: TextStyle(
                         fontSize: titleFontSize,
                         fontWeight: FontWeight.w800,
@@ -143,7 +143,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Loyalty & Digital Dynamic QR Pass',
+                      'عروض وكوبونات',
                       style: TextStyle(
                         fontSize: subtitleFontSize,
                         color: AppColors.primaryAmber,

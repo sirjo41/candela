@@ -440,18 +440,18 @@ class _QrCouponBottomSheetState extends State<QrCouponBottomSheet> {
                                           QrErrorCorrectLevel.M,
                                     ),
                         ),
-                        const SizedBox(height: 14),
-
-                        // Coupon Code Badge
-                        Text(
-                          coupon['code'] ?? 'CPN-${coupon['id']}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 2,
+                        if ((coupon['code'] ?? '').toString().isNotEmpty) ...[
+                          const SizedBox(height: 14),
+                          Text(
+                            coupon['code'].toString(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 18,
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: 2,
+                            ),
                           ),
-                        ),
+                        ],
                         const SizedBox(height: 12),
 
                         // Countdown Progress Bar & Timer

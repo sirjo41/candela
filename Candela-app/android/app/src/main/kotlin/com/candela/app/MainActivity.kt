@@ -1,4 +1,4 @@
-package com.example.candela_app
+package com.candela.app
 
 import io.flutter.embedding.android.FlutterActivity
 

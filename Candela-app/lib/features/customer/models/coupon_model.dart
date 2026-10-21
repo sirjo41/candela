@@ -35,13 +35,13 @@ class CouponModel {
   factory CouponModel.fromJson(Map<String, dynamic> json) {
     return CouponModel(
       id: json['id']?.toString() ?? '',
-      code: json['code'] ?? 'CPN-000',
-      title: json['title'] ?? 'Discount Pass',
-      storeName: json['store'] ?? json['store_name'] ?? 'Candela Store',
-      discountLabel: json['discount_label'] ?? json['discount'] ?? '25% OFF',
+      code: json['code']?.toString() ?? '',
+      title: json['title']?.toString() ?? '',
+      storeName: json['store'] ?? json['store_name'] ?? '',
+      discountLabel: json['discount_label'] ?? json['discount'] ?? '',
       expiresAt: json['expires'] != null
-          ? DateTime.tryParse(json['expires'].toString()) ?? DateTime.now().add(const Duration(days: 2))
-          : DateTime.now().add(const Duration(days: 2)),
+          ? DateTime.tryParse(json['expires'].toString()) ?? DateTime.now()
+          : DateTime.now(),
       status: json['status'] ?? 'active',
       usedDate: json['used_date'],
     );

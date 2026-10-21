@@ -79,7 +79,8 @@ class _MerchantStoreQrScreenState extends State<MerchantStoreQrScreen>
         final storeName = (qrData['store_name'] as String?) ?? merchant.storeName;
         final balance =
             (qrData['wallet_balance'] as num?)?.toDouble() ?? merchant.walletBalance;
-        final redemptionFee = (qrData['redemption_fee'] as num?)?.toDouble() ?? 5.0;
+        final redemptionFee = (qrData['redemption_fee'] as num?)?.toDouble() ??
+            merchant.redemptionFeeRate;
         final totalRedemptions =
             merchant.historySummary['total_redemptions'] ?? merchant.totalRedemptions;
         final todayRedemptions = merchant.historySummary['today_redemptions'] ?? 0;

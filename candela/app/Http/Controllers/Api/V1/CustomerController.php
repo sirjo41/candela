@@ -451,6 +451,20 @@ class CustomerController extends Controller
             $offer = Offer::with('store')->find($id);
             if ($offer) {
                 $coupon = Coupon::where('offer_id', $offer->id)->first();
+                if (! $coupon) {
+                    $coupon = Coupon::create([
+                        'store_id' => $offer->store_id,
+                        'offer_id' => $offer->id,
+                        'title' => $offer->title,
+                        'code' => 'CPN-' . $offer->id . '-' . strtoupper(substr(md5(uniqid()), 0, 4)),
+                        'discount_type' => 'percentage',
+                        'discount_value' => $offer->discount_rate ?? 20.00,
+                        'redemption_fee' => $offer->redemption_fee ?? 5.00,
+                        'expires_at' => $offer->valid_until ?? now()->addDays(30),
+                        'is_active' => true,
+                    ]);
+                    $coupon->load('store');
+                }
             }
         }
 

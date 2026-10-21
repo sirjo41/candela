@@ -13,23 +13,50 @@ class QrScannerScreen extends StatefulWidget {
   State<QrScannerScreen> createState() => _QrScannerScreenState();
 }
 
-class _QrScannerScreenState extends State<QrScannerScreen> {
+class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingObserver {
   final TextEditingController _manualInputController = TextEditingController();
   MobileScannerController? _cameraController;
   bool _isScannerActive = true;
   bool _isProcessing = false;
+  String? _cameraError;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _initCamera();
+  }
+
+  Future<void> _initCamera() async {
     _cameraController = MobileScannerController(
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
     );
+    try {
+      await _cameraController!.start();
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _cameraError = e.toString();
+        });
+      }
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Restart the camera when the user returns from app settings
+    // after granting camera permission.
+    if (state == AppLifecycleState.resumed && _cameraError != null) {
+      setState(() => _cameraError = null);
+      _cameraController?.dispose();
+      _initCamera();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _manualInputController.dispose();
     _cameraController?.dispose();
     super.dispose();
@@ -147,27 +174,38 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                           children: [
                             const Text('العميل:', style: TextStyle(color: Colors.white70, fontSize: 13)),
                             Text(
-                              result.redemptionData!['customer_name'] ?? result.redemptionData!['customer_user']?['name'] ?? 'عميل واجهة',
+                              result.redemptionData!['customer_name'] ?? result.redemptionData!['customer_user']?['name'] ?? 'عميل',
                               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 8),
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('النقاط المكتسبة:', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                            Text('+50 PTS', style: TextStyle(color: AppColors.primaryAmber, fontWeight: FontWeight.bold, fontSize: 13)),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        const Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text('رسوم العملية الخصومة:', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                            Text('5.00 د.ل', style: TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.bold, fontSize: 13)),
-                          ],
-                        ),
+                        if (result.redemptionData!['points_awarded'] != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('النقاط:', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                              Text(
+                                '+${result.redemptionData!['points_awarded']} نقطة',
+                                style: const TextStyle(color: AppColors.primaryAmber, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ],
+                        if (result.redemptionData!['charged_fee'] != null ||
+                            result.redemptionData!['fee'] != null) ...[
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              const Text('الرسوم:', style: TextStyle(color: Colors.white70, fontSize: 13)),
+                              Text(
+                                '${result.redemptionData!['charged_fee'] ?? result.redemptionData!['fee']} د.ل',
+                                style: const TextStyle(color: AppColors.successGreen, fontWeight: FontWeight.bold, fontSize: 13),
+                              ),
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -248,10 +286,88 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          if (_cameraController != null)
+                          if (_cameraError != null)
+                            Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(20),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(Icons.videocam_off_rounded,
+                                        color: AppColors.errorRed, size: 48),
+                                    const SizedBox(height: 12),
+                                    const Text(
+                                      'تعذّر تشغيل الكاميرا',
+                                      style: TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 16),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      _cameraError!,
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: Colors.white60, fontSize: 12),
+                                    ),
+                                    const SizedBox(height: 14),
+                                    ElevatedButton.icon(
+                                      onPressed: () {
+                                        setState(() => _cameraError = null);
+                                        _cameraController?.dispose();
+                                        _initCamera();
+                                      },
+                                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                                      label: const Text('إعادة المحاولة'),
+                                      style: ElevatedButton.styleFrom(
+                                        backgroundColor: AppColors.primaryAmber,
+                                        foregroundColor: AppColors.darkSlate,
+                                        shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(10)),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          else if (_cameraController != null)
                             MobileScanner(
                               controller: _cameraController,
                               onDetect: _onDetect,
+                              errorBuilder: (context, error, child) {
+                                return Center(
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(20),
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        const Icon(Icons.videocam_off_rounded,
+                                            color: AppColors.errorRed, size: 48),
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          'خطأ: ${error.errorCode.name}',
+                                          textAlign: TextAlign.center,
+                                          style: const TextStyle(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 14),
+                                        ),
+                                        if (error.errorDetails?.message != null)
+                                          Padding(
+                                            padding: const EdgeInsets.only(top: 6),
+                                            child: Text(
+                                              error.errorDetails!.message!,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                  color: Colors.white60,
+                                                  fontSize: 12),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                );
+                              },
                             ),
 
                           // Scanner Bounding Overlay Box
@@ -278,7 +394,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                   const SizedBox(height: 12),
 
                   const Text(
-                    'قم بتوجيه الكاميرا نحو رمز QR الخاص بالعميل للتحقق التلقائي.',
+                    'وجّه الكاميرا نحو رمز العميل.',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
                   ),
@@ -305,7 +421,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> {
                         child: TextField(
                           controller: _manualInputController,
                           decoration: const InputDecoration(
-                            hintText: 'مثال: CPN-SUMMER25',
+                            hintText: 'كود الكوبون',
                             prefixIcon: Icon(Icons.qr_code_2_rounded, color: AppColors.darkSlate),
                           ),
                         ),

@@ -28,9 +28,9 @@ class MerchantOfferForm {
     List<String>? selectedBranches,
     DateTime? startDate,
     DateTime? endDate,
-    this.creationFee = 50.0,
-    this.redemptionFee = 5.0,
-  })  : selectedBranches = selectedBranches ?? ['الفرع الرئيسي'],
+    this.creationFee = 0,
+    this.redemptionFee = 0,
+  })  : selectedBranches = selectedBranches ?? [],
         startDate = startDate ?? DateTime.now(),
         endDate = endDate ?? DateTime.now().add(const Duration(days: 14));
 
@@ -49,12 +49,15 @@ class MerchantOfferForm {
   /// Format badge string according to user requirement ("وفر حتى 20%" or "وفر حتى 10 د.ل")
   String get discountBadgeText {
     if (discountType == 'fixed') {
-      final val = (discountValue ?? (savingsAmount > 0 ? savingsAmount : 10.0)).toStringAsFixed(0);
-      return 'وفر حتى $val د.ل';
-    } else {
-      final pct = discountPercentage > 0 ? discountPercentage : 20;
-      return 'وفر حتى $pct%';
+      final val = discountValue ?? savingsAmount;
+      if (val <= 0) return 'عرض';
+      final shown = val == val.roundToDouble()
+          ? val.toStringAsFixed(0)
+          : val.toStringAsFixed(2);
+      return 'وفر $shown د.ل';
     }
+    if (discountPercentage <= 0) return 'عرض';
+    return 'وفر $discountPercentage%';
   }
 
   /// Calculate savings amount in D.L
@@ -68,17 +71,19 @@ class MerchantOfferForm {
 
   Map<String, dynamic> toApiPayload() {
     final Map<String, dynamic> payload = {
-      'title': title.trim().isEmpty ? 'عرض مميز' : title.trim(),
+      'title': title.trim(),
       'description': description.trim(),
       'category': category,
       'discount_type': discountType,
-      'discount_value': discountValue ?? (discountType == 'fixed' ? 10.0 : 20.0),
+      'discount_value': discountValue,
       'creation_fee': creationFee,
       'redemption_fee': redemptionFee,
       'discount_badge': discountBadgeText,
-      'branch_location': selectedBranches.join('، '),
       'valid_until': endDate.toIso8601String(),
     };
+    if (selectedBranches.isNotEmpty) {
+      payload['branch_location'] = selectedBranches.join('، ');
+    }
 
     if (campaignId != null) {
       payload['campaign_id'] = campaignId;

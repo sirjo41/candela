@@ -13,10 +13,10 @@ import '../providers/customer_feed_provider.dart';
 import 'widgets/category_filter_pills.dart';
 import 'widgets/hero_promo_banner.dart';
 import 'widgets/offer_card.dart';
-import 'widgets/qr_coupon_bottom_sheet.dart';
 import 'widgets/custom_bottom_nav_bar.dart';
 import 'widgets/edit_profile_dialog.dart';
 import 'widgets/change_password_dialog.dart';
+import 'widgets/qr_coupon_bottom_sheet.dart';
 import 'customer_scan_merchant_screen.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../models/campaign_model.dart';
@@ -146,6 +146,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             behavior: SnackBarBehavior.floating,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            action: SnackBarAction(
+              label: 'عرض QR',
+              textColor: Colors.white,
+              onPressed: () => _openQrForOffer(offer),
+            ),
             content: Row(
               children: [
                 const Icon(Icons.check_circle_rounded, color: Colors.white),
@@ -169,6 +174,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             behavior: SnackBarBehavior.floating,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            action: SnackBarAction(
+              label: 'عرض QR',
+              textColor: Colors.white,
+              onPressed: () => _openQrForOffer(offer),
+            ),
             content: Text(walletProvider.errorMessage ??
                 (loc.isArabic
                     ? 'العرض موجود بالفعل في محفظتك.'
@@ -177,6 +187,53 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         );
       }
     }
+  }
+
+  void _openQrForOffer(dynamic offer) async {
+    final auth = Provider.of<AuthProvider>(context, listen: false);
+    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
+    final userId = auth.user?.id;
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('يجب تسجيل الدخول لعرض بطاقات المحفظة.')),
+      );
+      return;
+    }
+
+    if (walletProvider.activeCoupons.isEmpty) {
+      await walletProvider.fetchWallet();
+    }
+
+    final offerIdStr = offer.id.toString();
+    dynamic matchingCoupon;
+    for (var c in walletProvider.activeCoupons) {
+      if (c['id']?.toString() == offerIdStr ||
+          c['coupon_id']?.toString() == offerIdStr ||
+          c['title']?.toString() == offer.title) {
+        matchingCoupon = c;
+        break;
+      }
+    }
+
+    matchingCoupon ??= {
+      'id': offer.id,
+      'coupon_id': offer.id,
+      'title': offer.title,
+      'store': offer.storeName,
+      'store_name': offer.storeName,
+      'discount': offer.discountBadge,
+      'discount_badge': offer.discountBadge,
+    };
+
+    if (!mounted) return;
+    QrCouponBottomSheet.show(
+      context,
+      activeCoupons: walletProvider.activeCoupons.isNotEmpty
+          ? walletProvider.activeCoupons
+          : [matchingCoupon],
+      userId: userId.toString(),
+      initialCoupon: matchingCoupon,
+    );
   }
 
   void _openQrModalSheet({dynamic initialCoupon}) {
@@ -241,45 +298,49 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                   );
                 },
               ),
-              // const SizedBox(height: 12),
-              // // Option 2: Show wallet QR pass
-              // _qrOption(
-              //   ctx: ctx,
-              //   icon: Icons.confirmation_number_rounded,
-              //   title: 'عرض بطاقات المحفظة',
-              //   subtitle: 'اعرض QR كوبون للتاجر إذا طلبه منك',
-              //   color: AppColors.copperOrange,
-              //   onTap: () {
-              //     Navigator.pop(ctx);
-              //     final auth =
-              //         Provider.of<AuthProvider>(context, listen: false);
-              //     final walletProvider =
-              //         Provider.of<WalletProvider>(context, listen: false);
-              //     final userId = auth.user?.id;
-              //     if (userId == null) {
-              //       ScaffoldMessenger.of(context).showSnackBar(
-              //         const SnackBar(
-              //           content: Text('يجب تسجيل الدخول لعرض بطاقات المحفظة.'),
-              //         ),
-              //       );
-              //       return;
-              //     }
-              //     if (walletProvider.activeCoupons.isEmpty) {
-              //       ScaffoldMessenger.of(context).showSnackBar(
-              //         const SnackBar(
-              //           content: Text('لا توجد كوبونات نشطة في محفظتك.'),
-              //         ),
-              //       );
-              //       return;
-              //     }
-              //     QrCouponBottomSheet.show(
-              //       context,
-              //       activeCoupons: walletProvider.activeCoupons,
-              //       userId: userId.toString(),
-              //       initialCoupon: initialCoupon,
-              //     );
-              //   },
-              // ),
+              const SizedBox(height: 12),
+              // Option 2: Show wallet QR pass
+              _qrOption(
+                ctx: ctx,
+                icon: Icons.confirmation_number_rounded,
+                title: 'عرض بطاقات المحفظة (QR الكوبون)',
+                subtitle: 'اعرض QR الكوبون للتاجر لمسحه واسترداد الخصم',
+                color: AppColors.copperOrange,
+                onTap: () async {
+                  Navigator.pop(ctx);
+                  final auth =
+                      Provider.of<AuthProvider>(context, listen: false);
+                  final walletProvider =
+                      Provider.of<WalletProvider>(context, listen: false);
+                  final userId = auth.user?.id;
+                  if (userId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('يجب تسجيل الدخول لعرض بطاقات المحفظة.'),
+                      ),
+                    );
+                    return;
+                  }
+                  if (walletProvider.activeCoupons.isEmpty) {
+                    await walletProvider.fetchWallet();
+                  }
+                  if (!mounted) return;
+                  if (walletProvider.activeCoupons.isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('لا توجد كوبونات نشطة في محفظتك. احجز عرضاً أولاً من الصفحة الرئيسية.'),
+                      ),
+                    );
+                    return;
+                  }
+                  QrCouponBottomSheet.show(
+                    context,
+                    activeCoupons: walletProvider.activeCoupons,
+                    userId: userId.toString(),
+                    initialCoupon: initialCoupon,
+                  );
+                },
+              ),
               const SizedBox(height: 16),
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -832,14 +893,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             mapsUri = Uri.parse(
                 'https://www.google.com/maps/search/?api=1&query=$latD,$lngD&query_place_id=$label');
           } else {
-            final query = Uri.encodeComponent(
-                name.isNotEmpty ? name : address.isNotEmpty ? address : 'store');
+            final query = Uri.encodeComponent(name.isNotEmpty
+                ? name
+                : address.isNotEmpty
+                    ? address
+                    : 'store');
             mapsUri = Uri.parse(
                 'https://www.google.com/maps/search/?api=1&query=$query');
           }
         } else {
-          final query = Uri.encodeComponent(
-              name.isNotEmpty ? name : address.isNotEmpty ? address : 'store');
+          final query = Uri.encodeComponent(name.isNotEmpty
+              ? name
+              : address.isNotEmpty
+                  ? address
+                  : 'store');
           mapsUri = Uri.parse(
               'https://www.google.com/maps/search/?api=1&query=$query');
         }
@@ -848,7 +915,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
           await launchUrl(mapsUri, mode: LaunchMode.externalApplication);
           messenger.toString(); // keep reference alive
         } catch (_) {
-          if (context.mounted) {
+          if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text(loc.isArabic
@@ -1119,10 +1186,17 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Live Responsive Search Bar
+                    // Hero Promo Banner (Stories and Promo cards)
+                    HeroPromoBanner(
+                      onQrPassTap: () => _openQrModalSheet(),
+                      campaigns: campaigns,
+                    ),
+                    const SizedBox(height: 6),
+
+                    // Live Responsive Search Bar (Under Hero Banner)
                     Padding(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
+                          horizontal: 16, vertical: 8),
                       child: Container(
                         height: 48,
                         decoration: BoxDecoration(
@@ -1190,10 +1264,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                         ),
                       ),
                     ),
-
-                    // Hero Promo Banner
-                    HeroPromoBanner(onQrPassTap: () => _openQrModalSheet()),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 12),
 
                     // Active Campaigns Carousel
                     _buildSectionHeader(
@@ -1287,6 +1358,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                       offer: offer,
                                       onClaim: () =>
                                           _claimOffer(context, offer),
+                                      onShowQr: () => _openQrForOffer(offer),
                                     );
                                   },
                                 ),
@@ -1775,8 +1847,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                             borderRadius:
                                                 BorderRadius.circular(10)),
                                       ),
-                                      onPressed: () =>
-                                          _showStoreCouponsModal(
+                                      onPressed: () => _showStoreCouponsModal(
                                           context, store),
                                       icon: const Icon(
                                           Icons.local_offer_rounded,
@@ -2515,6 +2586,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                     _claimOffer(context, offer);
                                     Navigator.pop(ctx);
                                   },
+                                  onShowQr: () {
+                                    Navigator.pop(ctx);
+                                    _openQrForOffer(offer);
+                                  },
                                 ),
                               );
                             },
@@ -2637,6 +2712,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                   onClaim: () {
                                     _claimOffer(context, offer);
                                     Navigator.pop(ctx);
+                                  },
+                                  onShowQr: () {
+                                    Navigator.pop(ctx);
+                                    _openQrForOffer(offer);
                                   },
                                 ),
                               );
