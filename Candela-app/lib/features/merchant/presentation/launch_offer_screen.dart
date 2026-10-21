@@ -119,14 +119,14 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
           behavior: SnackBarBehavior.floating,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          content: Row(
+          content: const Row(
             children: [
-              const Icon(Icons.check_circle_rounded, color: Colors.white),
-              const SizedBox(width: 10),
+              Icon(Icons.check_circle_rounded, color: Colors.white),
+              SizedBox(width: 10),
               Expanded(
                 child: Text(
                   'تم إطلاق العرض.',
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                  style: TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
             ],
@@ -242,9 +242,9 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                     // Offer Title Input
                     TextFormField(
                       controller: _titleController,
-                      decoration: InputDecoration(
+                      decoration: const InputDecoration(
                         labelText: 'عنوان العرض',
-                        prefixIcon: const Icon(Icons.title_rounded,
+                        prefixIcon: Icon(Icons.title_rounded,
                             color: AppColors.darkSlate),
                       ),
                       validator: (v) => v == null || v.trim().isEmpty
@@ -605,9 +605,9 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                                   borderRadius: BorderRadius.circular(14)),
                             ),
                             onPressed: _submitOffer,
-                            child: Text(
+                            child: const Text(
                               'إطلاق العرض',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 16,
                               ),
