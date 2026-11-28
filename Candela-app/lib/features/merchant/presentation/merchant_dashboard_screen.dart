@@ -53,7 +53,10 @@ class MerchantDashboardScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 const Text(
                   'رسوم المتجر',
-                  style: TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 16),
                 _buildFeeRow(
@@ -75,10 +78,12 @@ class MerchantDashboardScreen extends StatelessWidget {
                     backgroundColor: AppColors.primaryAmber,
                     foregroundColor: AppColors.darkSlate,
                     minimumSize: const Size.fromHeight(48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () => Navigator.pop(ctx),
-                  child: const Text('إغلاق', style: TextStyle(fontWeight: FontWeight.bold)),
+                  child: const Text('إغلاق',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
               ],
             ),
@@ -99,8 +104,12 @@ class MerchantDashboardScreen extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-          Text(value, style: const TextStyle(color: AppColors.primaryAmber, fontWeight: FontWeight.bold)),
+          Text(label,
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w600)),
+          Text(value,
+              style: const TextStyle(
+                  color: AppColors.primaryAmber, fontWeight: FontWeight.bold)),
         ],
       ),
     );
@@ -110,6 +119,7 @@ class MerchantDashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
     final isMobile = screenWidth < 600;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -135,14 +145,18 @@ class MerchantDashboardScreen extends StatelessWidget {
                           padding: EdgeInsets.all(isMobile ? 14 : 20),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
-                              colors: [AppColors.darkSlate, AppColors.darkBackground],
+                              colors: [
+                                AppColors.darkSlate,
+                                AppColors.darkBackground
+                              ],
                               begin: Alignment.topRight,
                               end: Alignment.bottomLeft,
                             ),
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.darkBackground.withValues(alpha: 0.3),
+                                color: AppColors.darkBackground
+                                    .withValues(alpha: 0.3),
                                 blurRadius: 16,
                                 offset: const Offset(0, 6),
                               ),
@@ -180,17 +194,20 @@ class MerchantDashboardScreen extends StatelessWidget {
                                         const SizedBox(width: 6),
                                         // Active Status Indicator Pill (النشط)
                                         Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 8, vertical: 2),
                                           decoration: BoxDecoration(
                                             color: AppColors.successGreenLight,
-                                            borderRadius: BorderRadius.circular(10),
+                                            borderRadius:
+                                                BorderRadius.circular(10),
                                           ),
                                           child: const Row(
                                             mainAxisSize: MainAxisSize.min,
                                             children: [
                                               CircleAvatar(
                                                 radius: 3,
-                                                backgroundColor: AppColors.successGreen,
+                                                backgroundColor:
+                                                    AppColors.successGreen,
                                               ),
                                               SizedBox(width: 4),
                                               Text(
@@ -209,7 +226,8 @@ class MerchantDashboardScreen extends StatelessWidget {
                                     const SizedBox(height: 4),
                                     const Text(
                                       'لوحة المتجر',
-                                      style: TextStyle(color: Colors.white70, fontSize: 12),
+                                      style: TextStyle(
+                                          color: Colors.white70, fontSize: 12),
                                     ),
                                   ],
                                 ),
@@ -229,6 +247,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                                 value: '${merchant.activeOffersCount}',
                                 icon: Icons.local_offer_rounded,
                                 color: AppColors.primaryAmber,
+                                isDark: isDark,
                                 onTap: () => onNavigateTab(1),
                               ),
                             ),
@@ -241,17 +260,31 @@ class MerchantDashboardScreen extends StatelessWidget {
                                   onTap: onLaunchOffer,
                                   borderRadius: BorderRadius.circular(16),
                                   child: Container(
-                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 10, vertical: 12),
                                     decoration: BoxDecoration(
-                                      color: AppColors.primaryAmber.withValues(alpha: 0.15),
+                                      color: isDark
+                                          ? AppColors.darkSlateCard
+                                          : AppColors.primaryAmber
+                                              .withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(16),
-                                      border: Border.all(color: AppColors.primaryAmber),
+                                      border: Border.all(
+                                        color:
+                                            AppColors.primaryAmber.withValues(
+                                          alpha: isDark ? 0.55 : 1,
+                                        ),
+                                      ),
                                     ),
-                                    child: const Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                    child: Column(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
                                       children: [
-                                        Icon(Icons.add_circle_rounded, color: AppColors.copperOrange, size: 20),
-                                        SizedBox(height: 6),
+                                        const Icon(
+                                          Icons.add_circle_rounded,
+                                          color: AppColors.primaryAmber,
+                                          size: 20,
+                                        ),
+                                        const SizedBox(height: 6),
                                         FittedBox(
                                           fit: BoxFit.scaleDown,
                                           alignment: Alignment.centerRight,
@@ -260,16 +293,20 @@ class MerchantDashboardScreen extends StatelessWidget {
                                             style: TextStyle(
                                               fontSize: 14,
                                               fontWeight: FontWeight.w900,
-                                              color: AppColors.copperOrangeDark,
+                                              color: isDark
+                                                  ? AppColors.primaryAmber
+                                                  : AppColors.copperOrangeDark,
                                             ),
                                           ),
                                         ),
-                                        SizedBox(height: 2),
+                                        const SizedBox(height: 2),
                                         Text(
                                           'إطلاق عرض جديد',
                                           style: TextStyle(
                                             fontSize: 10.5,
-                                            color: AppColors.darkSlate,
+                                            color: isDark
+                                                ? AppColors.darkTextSecondary
+                                                : AppColors.darkSlate,
                                             fontWeight: FontWeight.bold,
                                           ),
                                           maxLines: 1,
@@ -286,9 +323,14 @@ class MerchantDashboardScreen extends StatelessWidget {
                             Expanded(
                               child: _buildMetricCard(
                                 title: 'رصيد المحفظة',
-                                value: CurrencyFormatter.format(merchant.walletBalance, isArabic: true),
+                                value: CurrencyFormatter.format(
+                                    merchant.walletBalance,
+                                    isArabic: true),
                                 icon: Icons.account_balance_wallet_rounded,
-                                color: AppColors.primaryAmberDark,
+                                color: isDark
+                                    ? AppColors.darkAmberAccent
+                                    : AppColors.primaryAmberDark,
+                                isDark: isDark,
                                 onTap: () => onNavigateTab(3),
                               ),
                             ),
@@ -296,14 +338,15 @@ class MerchantDashboardScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 20),
 
-
                         // 3. Quick Actions Menu Header
-                        const Text(
+                        Text(
                           'إجراءات سريعة',
                           style: TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.bold,
-                            color: AppColors.darkSlate,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.darkSlate,
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -379,14 +422,17 @@ class MerchantDashboardScreen extends StatelessWidget {
     required String value,
     required IconData icon,
     required Color color,
+    required bool isDark,
     VoidCallback? onTap,
   }) {
     Widget card = Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: isDark ? AppColors.darkSlateCard : Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.borderGrey),
+        border: Border.all(
+          color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.04),
@@ -405,19 +451,21 @@ class MerchantDashboardScreen extends StatelessWidget {
             alignment: Alignment.centerRight,
             child: Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w900,
-                color: AppColors.darkSlate,
+                color: isDark ? AppColors.darkTextPrimary : AppColors.darkSlate,
               ),
             ),
           ),
           const SizedBox(height: 2),
           Text(
             title,
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 10.5,
-              color: AppColors.textSecondary,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
               fontWeight: FontWeight.w600,
             ),
             maxLines: 1,

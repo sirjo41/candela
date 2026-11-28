@@ -28,18 +28,19 @@ class ApiClient {
 
   final Dio dio;
 
-  ApiClient()
-      : dio = Dio(
-          BaseOptions(
-            baseUrl: baseUrl,
-            connectTimeout: const Duration(seconds: 10),
-            receiveTimeout: const Duration(seconds: 10),
-            headers: {
-              'Content-Type': 'application/json',
-              'Accept': 'application/json',
-            },
-          ),
-        ) {
+  ApiClient({Dio? client, String? baseUrl})
+      : dio = client ??
+            Dio(
+              BaseOptions(
+                baseUrl: baseUrl ?? ApiClient.baseUrl,
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 10),
+                headers: {
+                  'Content-Type': 'application/json',
+                  'Accept': 'application/json',
+                },
+              ),
+            ) {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
@@ -49,9 +50,9 @@ class ApiClient {
           }
           return handler.next(options);
         },
-        onError: (DioException error, handler) {
+        onError: (DioException error, handler) async {
           if (error.response?.statusCode == 401) {
-            AuthStorage.clearToken();
+            await AuthStorage.clearToken();
           }
           return handler.next(error);
         },

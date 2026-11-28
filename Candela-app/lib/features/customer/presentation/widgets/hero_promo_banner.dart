@@ -87,7 +87,7 @@ class _CtaBanner extends StatelessWidget {
         padding: const EdgeInsets.all(18),
         decoration: BoxDecoration(
           gradient: const LinearGradient(
-            colors: [Color(0xFF1E3A8A), Color(0xFF0F172A)],
+            colors: [Color(0xFFFF7A45), Color(0xFFE94E1B)],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
           ),

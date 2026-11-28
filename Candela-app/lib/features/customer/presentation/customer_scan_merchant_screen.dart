@@ -9,15 +9,20 @@ import '../providers/wallet_provider.dart';
 /// Customer points their camera at the Merchant Store QR Code, selects
 /// an active coupon, and confirms redemption with one tap.
 class CustomerScanMerchantScreen extends StatefulWidget {
-  const CustomerScanMerchantScreen({super.key});
+  final VoidCallback? onExploreOffers;
+
+  const CustomerScanMerchantScreen({
+    super.key,
+    this.onExploreOffers,
+  });
 
   @override
   State<CustomerScanMerchantScreen> createState() =>
       _CustomerScanMerchantScreenState();
 }
 
-class _CustomerScanMerchantScreenState
-    extends State<CustomerScanMerchantScreen> with WidgetsBindingObserver {
+class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
+    with WidgetsBindingObserver {
   MobileScannerController? _cameraController;
   final TextEditingController _manualCtrl = TextEditingController();
 
@@ -184,10 +189,15 @@ class _CustomerScanMerchantScreenState
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  setState(() {
-                    _scannerActive = true;
-                    _scannedQrData = null;
-                  });
+                  if (widget.onExploreOffers != null) {
+                    Navigator.pop(context);
+                    widget.onExploreOffers!();
+                  } else {
+                    setState(() {
+                      _scannerActive = true;
+                      _scannedQrData = null;
+                    });
+                  }
                 },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryAmber,
@@ -196,8 +206,10 @@ class _CustomerScanMerchantScreenState
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12)),
                 ),
-                child: const Text('حسناً',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
+                child: Text(
+                  widget.onExploreOffers == null ? 'حسناً' : 'استكشف العروض',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
               ),
             ],
           ),
@@ -555,8 +567,7 @@ class _CustomerScanMerchantScreenState
                                       error.errorDetails!.message!,
                                       textAlign: TextAlign.center,
                                       style: const TextStyle(
-                                          color: Colors.white60,
-                                          fontSize: 12),
+                                          color: Colors.white60, fontSize: 12),
                                     ),
                                   ),
                               ],
@@ -567,10 +578,56 @@ class _CustomerScanMerchantScreenState
                     )
                   else
                     Container(
-                      color: Colors.black,
-                      child: const Center(
-                        child: CircularProgressIndicator(
-                            color: AppColors.primaryAmber),
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            AppColors.darkSlateCard,
+                            AppColors.darkSlateSurface,
+                          ],
+                        ),
+                      ),
+                      child: Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(28),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(18),
+                                decoration: BoxDecoration(
+                                  color: AppColors.primaryAmber
+                                      .withValues(alpha: 0.14),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(
+                                  Icons.qr_code_2_rounded,
+                                  color: AppColors.primaryAmber,
+                                  size: 42,
+                                ),
+                              ),
+                              const SizedBox(height: 18),
+                              const Text(
+                                'تم إيقاف المسح مؤقتاً',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 17,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              const Text(
+                                'أكمل اختيار الكوبون من النافذة الظاهرة.',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  color: AppColors.darkTextSecondary,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
 

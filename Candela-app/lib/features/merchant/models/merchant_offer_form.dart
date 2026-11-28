@@ -39,10 +39,14 @@ class MerchantOfferForm {
     if (discountType == 'percentage' && discountValue != null) {
       return discountValue!.round();
     }
-    if (originalPrice == null || discountedPrice == null || originalPrice! <= 0 || discountedPrice! >= originalPrice!) {
+    if (originalPrice == null ||
+        discountedPrice == null ||
+        originalPrice! <= 0 ||
+        discountedPrice! >= originalPrice!) {
       return 0;
     }
-    final discount = ((originalPrice! - discountedPrice!) / originalPrice!) * 100;
+    final discount =
+        ((originalPrice! - discountedPrice!) / originalPrice!) * 100;
     return discount.round();
   }
 
@@ -76,11 +80,15 @@ class MerchantOfferForm {
       'category': category,
       'discount_type': discountType,
       'discount_value': discountValue,
-      'creation_fee': creationFee,
-      'redemption_fee': redemptionFee,
       'discount_badge': discountBadgeText,
       'valid_until': endDate.toIso8601String(),
     };
+    if (creationFee > 0) {
+      payload['creation_fee'] = creationFee;
+    }
+    if (redemptionFee > 0) {
+      payload['redemption_fee'] = redemptionFee;
+    }
     if (selectedBranches.isNotEmpty) {
       payload['branch_location'] = selectedBranches.join('، ');
     }

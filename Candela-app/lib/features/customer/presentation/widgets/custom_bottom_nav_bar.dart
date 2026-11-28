@@ -26,9 +26,10 @@ class CustomBottomNavBar extends StatelessWidget {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final barColor = isDark ? AppColors.darkSlateSurface : AppColors.darkSlate;
-    const activeColor = AppColors.darkAmberAccent;
-    const inactiveColor = Colors.white60;
+    final barColor = isDark ? AppColors.darkSlateSurface : Colors.white;
+    const activeColor = AppColors.primaryAmber;
+    final inactiveColor =
+        isDark ? Colors.white60 : AppColors.textSecondary;
 
     return Directionality(
       textDirection: loc.textDirection,
@@ -36,14 +37,15 @@ class CustomBottomNavBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: barColor,
           border: Border(
-            top: BorderSide(
-              color: isDark ? AppColors.darkSlateBorder : Colors.black12,
-              width: 1,
-            ),
+              top: BorderSide(
+                color:
+                    isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
+                width: 1,
+              ),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withValues(alpha: 0.3),
+              color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
               blurRadius: 16,
               offset: const Offset(0, -4),
             ),

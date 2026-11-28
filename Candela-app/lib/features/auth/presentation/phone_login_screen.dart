@@ -99,10 +99,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              AppColors.royalNavy,
-              AppColors.darkBackground,
+              Color(0xFFFFF4ED),
+              AppColors.scaffoldBackground,
             ],
-            stops: [0.0, 0.45],
+            stops: [0.0, 0.7],
           ),
         ),
         child: SafeArea(
@@ -137,7 +137,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       style: TextStyle(
                         fontSize: titleFontSize,
                         fontWeight: FontWeight.w800,
-                        color: Colors.white,
+                        color: AppColors.textPrimary,
                         letterSpacing: 1.0,
                       ),
                     ),
@@ -186,7 +186,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                               vertical: 12),
                                           decoration: BoxDecoration(
                                             color: _isLoginMode
-                                                ? AppColors.royalNavy
+                                                ? AppColors.primaryAmber
                                                 : Colors.transparent,
                                             borderRadius:
                                                 BorderRadius.circular(10),
@@ -215,7 +215,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                                               vertical: 12),
                                           decoration: BoxDecoration(
                                             color: !_isLoginMode
-                                                ? AppColors.royalNavy
+                                                ? AppColors.primaryAmber
                                                 : Colors.transparent,
                                             borderRadius:
                                                 BorderRadius.circular(10),

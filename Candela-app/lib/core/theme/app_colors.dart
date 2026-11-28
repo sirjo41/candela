@@ -8,9 +8,9 @@ import 'package:flutter/material.dart';
 /// - Status Accents: Success Green #10B981
 class AppColors {
   // Primary Brand & Amber Accents
-  static const Color primaryAmber = Color(0xFFF59E0B);
-  static const Color primaryAmberDark = Color(0xFFD97706);
-  static const Color primaryAmberLight = Color(0xFFFEF3C7);
+  static const Color primaryAmber = Color(0xFFFF6B35);
+  static const Color primaryAmberDark = Color(0xFFD94814);
+  static const Color primaryAmberLight = Color(0xFFFFEEE6);
   static const Color copperOrange = Color(0xFFD8580E);
   static const Color copperOrangeDark = Color(0xFFB03800);
 

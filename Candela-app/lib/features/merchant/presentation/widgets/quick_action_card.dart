@@ -19,6 +19,8 @@ class QuickActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -27,15 +29,15 @@ class QuickActionCard extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
           decoration: BoxDecoration(
-            color: AppColors.darkSlate,
+            color: isDark ? AppColors.darkSlateCard : Colors.white,
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.08),
+              color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
               width: 1.0,
             ),
             boxShadow: [
               BoxShadow(
-                color: AppColors.darkBackground.withValues(alpha: 0.3),
+                color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 3),
               ),
@@ -63,8 +65,10 @@ class QuickActionCard extends StatelessWidget {
               Text(
                 title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.textPrimary,
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
                 ),
@@ -77,7 +81,9 @@ class QuickActionCard extends StatelessWidget {
                   subtitle!,
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary,
                     fontSize: 10,
                   ),
                   maxLines: 1,

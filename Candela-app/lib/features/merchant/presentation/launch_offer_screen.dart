@@ -22,7 +22,8 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
-  final TextEditingController _discountValueController = TextEditingController();
+  final TextEditingController _discountValueController =
+      TextEditingController();
   final TextEditingController _branchController = TextEditingController();
   final TextEditingController _originalPriceController =
       TextEditingController();
@@ -165,11 +166,13 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
-          backgroundColor: AppColors.darkSlate,
+          backgroundColor: Colors.white,
+          foregroundColor: AppColors.darkSlate,
+          surfaceTintColor: Colors.transparent,
           title: Text(
             'إطلاق عرض جديد',
             style: TextStyle(
-                color: Colors.white,
+                color: AppColors.darkSlate,
                 fontWeight: FontWeight.bold,
                 fontSize: isSmallScreen ? 16 : 19),
           ),

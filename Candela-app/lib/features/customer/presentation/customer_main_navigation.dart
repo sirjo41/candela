@@ -39,6 +39,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   final ApiClient _apiClient = ApiClient();
   int _currentIndex = 0;
   int _walletSubTab = 0; // 0: Active, 1: Used, 2: Expired
+  String _exploreSort =
+      'latest'; // latest, highest_discount, lowest_price, ending_soon
+  bool _isGridView = false;
 
   // Support Contacts loaded dynamically from backend API /support
   Map<String, String?> _supportContacts = {};
@@ -174,11 +177,6 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             behavior: SnackBarBehavior.floating,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            action: SnackBarAction(
-              label: 'عرض QR',
-              textColor: Colors.white,
-              onPressed: () => _openQrForOffer(offer),
-            ),
             content: Text(walletProvider.errorMessage ??
                 (loc.isArabic
                     ? 'العرض موجود بالفعل في محفظتك.'
@@ -293,7 +291,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (_) => const CustomerScanMerchantScreen(),
+                      builder: (_) => CustomerScanMerchantScreen(
+                        onExploreOffers: () =>
+                            setState(() => _currentIndex = 0),
+                      ),
                     ),
                   );
                 },
@@ -328,7 +329,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                   if (walletProvider.activeCoupons.isEmpty) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
-                        content: Text('لا توجد كوبونات نشطة في محفظتك. احجز عرضاً أولاً من الصفحة الرئيسية.'),
+                        content: Text(
+                            'لا توجد كوبونات نشطة في محفظتك. احجز عرضاً أولاً من الصفحة الرئيسية.'),
                       ),
                     );
                     return;
@@ -1005,15 +1007,23 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(7),
+                          padding: const EdgeInsets.all(8),
                           decoration: BoxDecoration(
                             gradient: const LinearGradient(
                               colors: [
-                                AppColors.darkAmberAccent,
-                                AppColors.copperOrange
+                                AppColors.primaryAmber,
+                                AppColors.primaryAmberDark
                               ],
                             ),
-                            borderRadius: BorderRadius.circular(10),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppColors.primaryAmber
+                                    .withValues(alpha: 0.24),
+                                blurRadius: 8,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
                           ),
                           child: const Icon(Icons.local_fire_department_rounded,
                               color: Colors.white, size: 20),
@@ -1148,8 +1158,13 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   }
 
   // ---------------------------------------------------------------------------
-  // TAB 0: HOME / EXPLORE (استكشف)
+  // TAB 0: HOME / EXPLORE (استكشف - Waffarha-style Storefront)
   // ---------------------------------------------------------------------------
+  double _extractDiscountNum(String badge) {
+    final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(badge);
+    return match != null ? (double.tryParse(match.group(1)!) ?? 0.0) : 0.0;
+  }
+
   Widget _buildExploreTab() {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -1161,8 +1176,35 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
           final q = _exploreSearchQuery.toLowerCase();
           return o.title.toLowerCase().contains(q) ||
               o.storeName.toLowerCase().contains(q) ||
+              o.category.toLowerCase().contains(q) ||
               o.description.toLowerCase().contains(q);
         }).toList();
+
+        // Apply Waffarha-style sorting
+        switch (_exploreSort) {
+          case 'highest_discount':
+            offers.sort((a, b) => _extractDiscountNum(b.discountBadge)
+                .compareTo(_extractDiscountNum(a.discountBadge)));
+            break;
+          case 'lowest_price':
+            offers.sort((a, b) {
+              final pa = a.hasPrice ? a.finalPrice : double.infinity;
+              final pb = b.hasPrice ? b.finalPrice : double.infinity;
+              return pa.compareTo(pb);
+            });
+            break;
+          case 'ending_soon':
+            offers.sort((a, b) => a.validUntil.compareTo(b.validUntil));
+            break;
+          case 'latest':
+          default:
+            break;
+        }
+
+        final hotDeals = [...feedProvider.filteredOffers]..sort((a, b) =>
+            _extractDiscountNum(b.discountBadge)
+                .compareTo(_extractDiscountNum(a.discountBadge)));
+        final spotlightDeals = hotDeals.take(5).toList();
 
         final campaigns = feedProvider.campaigns.where((c) {
           if (_exploreSearchQuery.isEmpty) return true;
@@ -1179,34 +1221,27 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.only(bottom: 24),
+            padding: const EdgeInsets.only(bottom: 28),
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 800),
+                constraints: const BoxConstraints(maxWidth: 900),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Hero Promo Banner (Stories and Promo cards)
-                    HeroPromoBanner(
-                      onQrPassTap: () => _openQrModalSheet(),
-                      campaigns: campaigns,
-                    ),
-                    const SizedBox(height: 6),
-
-                    // Live Responsive Search Bar (Under Hero Banner)
+                    // 1. Waffarha-style Top Search Bar
                     Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                       child: Container(
                         height: 48,
                         decoration: BoxDecoration(
                           color:
                               isDark ? AppColors.darkSlateCard : Colors.white,
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(16),
                           border: Border.all(
-                              color: isDark
-                                  ? AppColors.darkSlateBorder
-                                  : AppColors.borderGrey),
+                            color: isDark
+                                ? AppColors.darkSlateBorder
+                                : AppColors.borderGrey,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.04),
@@ -1215,7 +1250,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                             ),
                           ],
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
                         child: Row(
                           children: [
                             const Icon(Icons.search_rounded,
@@ -1231,7 +1266,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                   fontSize: 13.5,
                                 ),
                                 decoration: InputDecoration(
-                                  hintText: loc.tr('search_placeholder'),
+                                  hintText: loc.isArabic
+                                      ? 'ابحث عن مطاعم، كافيهات، عروض وخصومات...'
+                                      : loc.tr('search_placeholder'),
                                   hintStyle: TextStyle(
                                     color: isDark
                                         ? AppColors.darkTextSecondary
@@ -1264,67 +1301,140 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
 
-                    // Active Campaigns Carousel
-                    _buildSectionHeader(
-                      loc.tr('exclusive_promos'),
-                      onSeeAll: () => setState(() => _currentIndex = 1),
-                    ),
-                    SizedBox(
-                      height: 145,
-                      child: feedProvider.isLoadingCampaigns
-                          ? const Center(
-                              child: CircularProgressIndicator(
-                                  color: AppColors.darkAmberAccent))
-                          : campaigns.isEmpty
-                              ? Container(
-                                  margin: const EdgeInsets.symmetric(
-                                      horizontal: 16),
-                                  padding: const EdgeInsets.all(16),
-                                  decoration: BoxDecoration(
-                                    color: isDark
-                                        ? AppColors.darkSlateCard
-                                        : Colors.white,
-                                    borderRadius: BorderRadius.circular(16),
-                                    border: Border.all(
-                                        color: isDark
-                                            ? AppColors.darkSlateBorder
-                                            : AppColors.borderGrey),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      loc.tr('no_active_campaigns'),
-                                      style: const TextStyle(
-                                          color: AppColors.darkTextSecondary,
-                                          fontSize: 13),
-                                    ),
-                                  ),
-                                )
-                              : ListView.builder(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: const EdgeInsets.symmetric(
-                                      horizontal: 16),
-                                  itemCount: campaigns.length,
-                                  itemBuilder: (ctx, idx) {
-                                    final campaign = campaigns[idx];
-                                    return _buildCampaignCard(campaign);
-                                  },
-                                ),
-                    ),
-                    const SizedBox(height: 18),
-
-                    // Categories Filter Pills
-                    _buildSectionHeader(loc.isArabic ? 'الفئات' : 'Categories'),
+                    // 2. Waffarha Visual Category Icon Bar
                     CategoryFilterPills(
                       selectedCategory: feedProvider.selectedCategory,
                       onCategorySelected: (cat) =>
                           feedProvider.selectCategory(cat),
                     ),
-                    const SizedBox(height: 18),
+                    const SizedBox(height: 10),
 
-                    // Top Offers Section
-                    _buildSectionHeader(loc.tr('top_offers')),
+                    // 3. Hero Promo Banner
+                    HeroPromoBanner(
+                      onQrPassTap: () => _openQrModalSheet(),
+                      campaigns: campaigns,
+                    ),
+                    const SizedBox(height: 16),
+
+                    // 4. Hot Deals Spotlight Carousel (عروض اليوم الساخنة)
+                    if (spotlightDeals.isNotEmpty &&
+                        _exploreSearchQuery.isEmpty) ...[
+                      _buildSectionHeader(
+                        loc.isArabic
+                            ? 'عروض اليوم الساخنة 🔥'
+                            : 'Hot Deals Today 🔥',
+                      ),
+                      SizedBox(
+                        height: 256,
+                        child: ListView.separated(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: spotlightDeals.length,
+                          separatorBuilder: (_, __) =>
+                              const SizedBox(width: 12),
+                          itemBuilder: (ctx, idx) {
+                            final deal = spotlightDeals[idx];
+                            return SizedBox(
+                              width: 245,
+                              child: OfferCard(
+                                offer: deal,
+                                compact: true,
+                                onClaim: () => _claimOffer(context, deal),
+                                onShowQr: () => _openQrForOffer(deal),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                    ],
+
+                    // 5. Active Campaigns Carousel (if any)
+                    if (campaigns.isNotEmpty) ...[
+                      _buildSectionHeader(
+                        loc.tr('exclusive_promos'),
+                        onSeeAll: () => setState(() => _currentIndex = 1),
+                      ),
+                      SizedBox(
+                        height: 140,
+                        child: ListView.builder(
+                          scrollDirection: Axis.horizontal,
+                          padding: const EdgeInsets.symmetric(horizontal: 16),
+                          itemCount: campaigns.length,
+                          itemBuilder: (ctx, idx) {
+                            final campaign = campaigns[idx];
+                            return _buildCampaignCard(campaign);
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                    ],
+
+                    // 6. All Deals Header + Waffarha Sort Chips & Grid/List Toggle
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            loc.isArabic
+                                ? 'جميع العروض (${offers.length})'
+                                : '${loc.tr('top_offers')} (${offers.length})',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              color:
+                                  isDark ? Colors.white : AppColors.textPrimary,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: _isGridView
+                                ? (loc.isArabic ? 'عرض قائمة' : 'List View')
+                                : (loc.isArabic ? 'عرض شبكة' : 'Grid View'),
+                            onPressed: () =>
+                                setState(() => _isGridView = !_isGridView),
+                            icon: Icon(
+                              _isGridView
+                                  ? Icons.view_agenda_rounded
+                                  : Icons.grid_view_rounded,
+                              color: AppColors.darkAmberAccent,
+                              size: 22,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    // Sort Filter Pills
+                    SizedBox(
+                      height: 38,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        children: [
+                          _buildSortChip('latest',
+                              loc.isArabic ? 'الأحدث' : 'Latest', isDark),
+                          const SizedBox(width: 8),
+                          _buildSortChip(
+                              'highest_discount',
+                              loc.isArabic ? 'أعلى خصم' : 'Top Discount',
+                              isDark),
+                          const SizedBox(width: 8),
+                          _buildSortChip(
+                              'lowest_price',
+                              loc.isArabic ? 'الأقل سعراً' : 'Lowest Price',
+                              isDark),
+                          const SizedBox(width: 8),
+                          _buildSortChip(
+                              'ending_soon',
+                              loc.isArabic ? 'تنتهي قريباً' : 'Ending Soon',
+                              isDark),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+
+                    // 7. Offers List or Responsive 2-Column Grid
                     feedProvider.isLoading
                         ? const Center(
                             child: Padding(
@@ -1348,17 +1458,54 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                             : Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 16),
-                                child: ListView.builder(
-                                  shrinkWrap: true,
-                                  physics: const NeverScrollableScrollPhysics(),
-                                  itemCount: offers.length,
-                                  itemBuilder: (context, index) {
-                                    final offer = offers[index];
-                                    return OfferCard(
-                                      offer: offer,
-                                      onClaim: () =>
-                                          _claimOffer(context, offer),
-                                      onShowQr: () => _openQrForOffer(offer),
+                                child: LayoutBuilder(
+                                  builder: (ctx, constraints) {
+                                    final useGrid = _isGridView ||
+                                        constraints.maxWidth >= 620;
+                                    if (useGrid) {
+                                      return GridView.builder(
+                                        shrinkWrap: true,
+                                        physics:
+                                            const NeverScrollableScrollPhysics(),
+                                        gridDelegate:
+                                            SliverGridDelegateWithFixedCrossAxisCount(
+                                          crossAxisCount:
+                                              constraints.maxWidth >= 820
+                                                  ? 3
+                                                  : 2,
+                                          crossAxisSpacing: 14,
+                                          mainAxisSpacing: 14,
+                                          mainAxisExtent: 262,
+                                        ),
+                                        itemCount: offers.length,
+                                        itemBuilder: (context, index) {
+                                          final offer = offers[index];
+                                          return OfferCard(
+                                            offer: offer,
+                                            compact: true,
+                                            onClaim: () =>
+                                                _claimOffer(context, offer),
+                                            onShowQr: () =>
+                                                _openQrForOffer(offer),
+                                          );
+                                        },
+                                      );
+                                    }
+                                    return ListView.builder(
+                                      shrinkWrap: true,
+                                      physics:
+                                          const NeverScrollableScrollPhysics(),
+                                      itemCount: offers.length,
+                                      itemBuilder: (context, index) {
+                                        final offer = offers[index];
+                                        return OfferCard(
+                                          offer: offer,
+                                          onClaim: () =>
+                                              _claimOffer(context, offer),
+                                          onShowQr: () =>
+                                              _openQrForOffer(offer),
+                                        );
+                                      },
                                     );
                                   },
                                 ),
@@ -1370,6 +1517,33 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
           ),
         );
       },
+    );
+  }
+
+  Widget _buildSortChip(String value, String label, bool isDark) {
+    final isSelected = _exploreSort == value;
+    return ChoiceChip(
+      label: Text(
+        label,
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+          color: isSelected
+              ? AppColors.darkSlate
+              : (isDark ? Colors.white70 : AppColors.textSecondary),
+        ),
+      ),
+      selected: isSelected,
+      selectedColor: AppColors.primaryAmber,
+      backgroundColor: isDark ? AppColors.darkSlateCard : Colors.white,
+      side: BorderSide(
+        color: isSelected
+            ? AppColors.primaryAmberDark
+            : (isDark ? AppColors.darkSlateBorder : AppColors.borderGrey),
+      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      showCheckmark: false,
+      onSelected: (_) => setState(() => _exploreSort = value),
     );
   }
 
@@ -1665,6 +1839,13 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                               distance != null && distance.isNotEmpty;
                           final hasOpenHours =
                               openHours != null && openHours.isNotEmpty;
+                          final storeOffersCount = feedProvider.offers
+                              .where((o) =>
+                                  o.isActive &&
+                                  o.remainingTime > Duration.zero &&
+                                  o.storeName.toLowerCase() ==
+                                      name.toString().toLowerCase())
+                              .length;
 
                           return Container(
                             margin: const EdgeInsets.only(bottom: 14),
@@ -1853,7 +2034,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                           Icons.local_offer_rounded,
                                           size: 14),
                                       label: Text(
-                                        loc.tr('view_offers'),
+                                        storeOffersCount > 0
+                                            ? '${loc.tr('view_offers')} ($storeOffersCount)'
+                                            : loc.tr('view_offers'),
                                         style: const TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 11.5),

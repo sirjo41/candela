@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>دليل منصة وتطبيق كانديلا - Candela Smart Documentation</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    
+    :root {
+      --primary: #F59E0B;
+      --primary-dark: #D97706;
+      --navy-900: #0F172A;
+      --navy-800: #1E293B;
+      --navy-700: #334155;
+      --text-main: #1E293B;
+      --text-muted: #64748B;
+      --bg-light: #F8FAFC;
+      --border-color: #E2E8F0;
+      --success: #10B981;
+      --info: #3B82F6;
+    }
+
+    body {
+      font-family: 'Cairo', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      background-color: var(--bg-light);
+      color: var(--text-main);
+      margin: 0;
+      padding: 30px 20px;
+      line-height: 1.7;
+    }
+
+    .container {
+      max-width: 1050px;
+      margin: 0 auto;
+      background: #FFFFFF;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.05), 0 8px 10px -6px rgba(0, 0, 0, 0.01);
+      padding: 40px 50px;
+      border: 1px solid var(--border-color);
+    }
+
+    .header {
+      border-bottom: 2px solid var(--border-color);
+      padding-bottom: 25px;
+      margin-bottom: 35px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 15px;
+    }
+
+    .header-title h1 {
+      margin: 0 0 8px 0;
+      color: var(--navy-900);
+      font-size: 28px;
+      font-weight: 800;
+    }
+
+    .header-title p {
+      margin: 0;
+      color: var(--text-muted);
+      font-size: 15px;
+    }
+
+    .badge {
+      display: inline-block;
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 700;
+    }
+
+    .badge-amber {
+      background-color: #FEF3C7;
+      color: #92400E;
+    }
+
+    .badge-navy {
+      background-color: #E2E8F0;
+      color: var(--navy-900);
+    }
+
+    .badge-success {
+      background-color: #D1FAE5;
+      color: #065F46;
+    }
+
+    h2 {
+      color: var(--navy-900);
+      font-size: 20px;
+      margin-top: 35px;
+      margin-bottom: 18px;
+      padding-bottom: 8px;
+      border-bottom: 2px solid #F1F5F9;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    h3 {
+      color: var(--navy-800);
+      font-size: 17px;
+      margin-top: 25px;
+      margin-bottom: 12px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 15px 0 25px 0;
+      background: #FFFFFF;
+      border-radius: 10px;
+      overflow: hidden;
+      border: 1px solid var(--border-color);
+    }
+
+    th {
+      background-color: #F8FAFC;
+      color: var(--navy-900);
+      padding: 12px 16px;
+      font-weight: 700;
+      text-align: right;
+      font-size: 14px;
+      border-bottom: 1px solid var(--border-color);
+    }
+
+    td {
+      padding: 12px 16px;
+      border-bottom: 1px solid #F1F5F9;
+      font-size: 14px;
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background-color: #FAFAFA;
+    }
+
+    a {
+      color: #2563EB;
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    a:hover {
+      text-decoration: underline;
+    }
+
+    .code-box {
+      background: #0F172A;
+      color: #F8FAFC;
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-family: Consolas, monospace;
+      font-size: 13px;
+      direction: ltr;
+      display: inline-block;
+    }
+
+    .alert {
+      padding: 16px 20px;
+      border-radius: 10px;
+      margin: 20px 0;
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      font-size: 14px;
+    }
+
+    .alert-info {
+      background-color: #EFF6FF;
+      border: 1px solid #BFDBFE;
+      color: #1E40AF;
+    }
+
+    .alert-amber {
+      background-color: #FFFBEB;
+      border: 1px solid #FDE68A;
+      color: #92400E;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+      margin: 20px 0;
+    }
+
+    @media (max-width: 768px) {
+      .grid-2 {
+        grid-template-columns: 1fr;
+      }
+      .container {
+        padding: 20px;
+      }
+    }
+
+    .card {
+      background: #F8FAFC;
+      border: 1px solid var(--border-color);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .card h4 {
+      margin: 0 0 10px 0;
+      color: var(--navy-900);
+      font-size: 16px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .card ul {
+      margin: 0;
+      padding-right: 20px;
+      color: #475569;
+      font-size: 13.5px;
+    }
+
+    .card ul li {
+      margin-bottom: 6px;
+    }
+
+    .step-number {
+      width: 26px;
+      height: 26px;
+      background: var(--primary);
+      color: #000;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 13px;
+      margin-left: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  
+  <div class="header">
+    <div class="header-title">
+      <h1>🚀 دليل منصة وتطبيق كانديلا الذكية</h1>
+      <p>دليل شامل للروابط، بيانات تسجيل الدخول، وتفاصيل كل ما تم إنجازه في المشروع</p>
+    </div>
+    <div>
+      <span class="badge badge-amber">Candela v1.0 Production</span>
+      <span class="badge badge-navy">Libyan Dinar (D.L)</span>
+    </div>
+  </div>
+
+  <h2>🌐 1. روابط النظام المباشرة والمحلية</h2>
+
+  <h3>أ) روابط الخادم السحابي الحي (Production VPS - IP: 46.225.118.110)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>الواجهة / النظام</th>
+        <th>الرابط المباشر</th>
+        <th>الوظيفة والوصف</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>لوحة تحكم الإدارة العامة (Admin)</strong></td>
+        <td><a href="http://46.225.118.110:8080/admin" target="_blank">http://46.225.118.110:8080/admin</a></td>
+        <td>لوحة إدارة النظام الشاملة (Filament) لإدارة المتاجر، الفروع، الحملات، الكوبونات، والمستخدمين.</td>
+      </tr>
+      <tr>
+        <td><strong>لوحة تحكم التاجر / المتجر (Merchant)</strong></td>
+        <td><a href="http://46.225.118.110:8080/owner" target="_blank">http://46.225.118.110:8080/owner</a></td>
+        <td>بوابة خاصة لمالك المتجر على الويب لمتابعة الفروع، إنشاء الكوبونات، وعرض تقارير الاستبدال.</td>
+      </tr>
+      <tr>
+        <td><strong>تطبيق كانديلا على الويب (Web App PWA)</strong></td>
+        <td><a href="https://46.225.118.110" target="_blank">https://46.225.118.110</a></td>
+        <td>تطبيق العميل والتاجر الموحد (Flutter Web) مع دعم التثبيت المباشر على الهاتف والحاسوب كـ PWA.</td>
+      </tr>
+      <tr>
+        <td><strong>واجهة الـ API الخلفية (REST API v1)</strong></td>
+        <td><a href="http://46.225.118.110:8080/api/v1" target="_blank">http://46.225.118.110:8080/api/v1</a></td>
+        <td>نقاط النهاية البرمجية الموحدة لتطبيقات الهاتف والويب.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>ب) روابط بيئة العمل والتطوير المحلي (Local Development)</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>الواجهة</th>
+        <th>الرابط المحلي</th>
+        <th>أمر التشغيل</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td>لوحة الإدارة المحلية</td>
+        <td><span class="code-box">http://localhost:8000/admin</span></td>
+        <td><span class="code-box">php artisan serve</span></td>
+      </tr>
+      <tr>
+        <td>لوحة التاجر المحلية</td>
+        <td><span class="code-box">http://localhost:8000/owner</span></td>
+        <td><span class="code-box">php artisan serve</span></td>
+      </tr>
+      <tr>
+        <td>تطبيق فلاتر ويب المحلي</td>
+        <td><span class="code-box">http://localhost:5000</span></td>
+        <td><span class="code-box">flutter run -d chrome --web-port=5000</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>🔑 2. بيانات تسجيل الدخول والحسابات الجاهزة</h2>
+  <p>النظام يدعم الدخول إما عبر <strong>البريد الإلكتروني</strong> أو <strong>رقم الهاتف</strong> (بالصيغة الدولية أو الأرقام المجردة):</p>
+
+  <h3>🛡️ حسابات الإدارة العامة (Super Admins) — للدخول على لوحة /admin</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>الاسم</th>
+        <th>البريد الإلكتروني</th>
+        <th>رقم الهاتف</th>
+        <th>كلمة المرور</th>
+        <th>الصلاحيات</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>National Admin</strong> (الرئيسي)</td>
+        <td><span class="code-box">admin@candelasmart.com</span></td>
+        <td><span class="code-box">+1234567890</span></td>
+        <td><span class="code-box">password</span></td>
+        <td><span class="badge badge-amber">مدير عام كامل الصلاحيات</span></td>
+      </tr>
+      <tr>
+        <td><strong>System Administrator</strong></td>
+        <td><span class="code-box">admin@candela.app</span></td>
+        <td><span class="code-box">+201000000000</span></td>
+        <td><span class="code-box">password123</span></td>
+        <td><span class="badge badge-amber">مدير تشغيل السيرفر</span></td>
+      </tr>
+      <tr>
+        <td><strong>Test Admin</strong></td>
+        <td><span class="code-box">test@example.com</span></td>
+        <td><span class="code-box">+1234567899</span></td>
+        <td><span class="code-box">password</span></td>
+        <td><span class="badge badge-navy">مدير تجريبي</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>🏪 حسابات التجار وأصحاب المتاجر (Merchants) — للدخول على /owner أو تطبيق كانديلا</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>اسم المتجر</th>
+        <th>البريد الإلكتروني</th>
+        <th>رقم الهاتف</th>
+        <th>كلمة المرور</th>
+        <th>رصيد المحفظة</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Urban Coffee Co.</strong></td>
+        <td><span class="code-box">merchant1@example.com</span></td>
+        <td><span class="code-box">+15550100</span></td>
+        <td><span class="code-box">password</span></td>
+        <td>محفظة نشطة</td>
+      </tr>
+      <tr>
+        <td><strong>Gourmet Burger Kitchen</strong></td>
+        <td><span class="code-box">merchant2@example.com</span></td>
+        <td><span class="code-box">+15550200</span></td>
+        <td><span class="code-box">password</span></td>
+        <td>محفظة نشطة</td>
+      </tr>
+      <tr>
+        <td><strong>مشويات وبسترو السلطان</strong></td>
+        <td><span class="code-box">sultan@candela.app</span></td>
+        <td><span class="code-box">+20227364001</span></td>
+        <td><span class="code-box">password123</span></td>
+        <td><strong>1,500.00 د.ل</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Artisan Espresso Bar</strong></td>
+        <td><span class="code-box">artisan@candela.app</span></td>
+        <td><span class="code-box">+20227364002</span></td>
+        <td><span class="code-box">password123</span></td>
+        <td><strong>800.00 د.ل</strong></td>
+      </tr>
+      <tr>
+        <td><strong>Urban Outfitters & Style</strong></td>
+        <td><span class="code-box">urban@candela.app</span></td>
+        <td><span class="code-box">+20227364003</span></td>
+        <td><span class="code-box">password123</span></td>
+        <td><strong>2,000.00 د.ل</strong></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h3>👤 حسابات العملاء التجريبية (Customer Accounts) — لتجربة تطبيق كانديلا</h3>
+  <table>
+    <thead>
+      <tr>
+        <th>اسم العميل</th>
+        <th>البريد الإلكتروني</th>
+        <th>رقم الهاتف</th>
+        <th>كلمة المرور</th>
+        <th>رصيد نقاط الولاء</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>كريم أحمد (Kareem Ahmed)</strong></td>
+        <td><span class="code-box">customer@candela.app</span></td>
+        <td><span class="code-box">+201011112222</span></td>
+        <td><span class="code-box">password123</span></td>
+        <td><span class="badge badge-success">1,250 نقطة</span></td>
+      </tr>
+      <tr>
+        <td><strong>Alice Johnson</strong></td>
+        <td><span class="code-box">alice@example.com</span></td>
+        <td><span class="code-box">+1987654321</span></td>
+        <td><span class="code-box">password</span></td>
+        <td><span class="badge badge-navy">150 نقطة</span></td>
+      </tr>
+      <tr>
+        <td><strong>Bob Smith</strong></td>
+        <td><span class="code-box">bob@example.com</span></td>
+        <td><span class="code-box">+1987654322</span></td>
+        <td><span class="code-box">password</span></td>
+        <td><span class="badge badge-navy">280 نقطة</span></td>
+      </tr>
+      <tr>
+        <td><strong>Charlie Davis</strong></td>
+        <td><span class="code-box">charlie@example.com</span></td>
+        <td><span class="code-box">+1987654323</span></td>
+        <td><span class="code-box">password</span></td>
+        <td><span class="badge badge-navy">75 نقطة</span></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <h2>✨ 3. ملخص ما تم إنجازه وتطويره في المنصة</h2>
+
+  <div class="grid-2">
+    <div class="card">
+      <h4>🏛️ الواجهة الخلفية وقاعدة البيانات (Backend)</h4>
+      <ul>
+        <li>معمارية مالية للمتاجر بالدينار الليبي (D.L) مع اقتطاع الرسوم تلقائياً.</li>
+        <li>حماية الصلاحيات عبر Laravel Sanctum (Admin, Merchant, Customer).</li>
+        <li>توليد وفحص وتأكيد رموز QR ديناميكية ومؤمنة ضد التزوير والتكرار.</li>
+        <li>دعم كامل لليونيكود واللغة العربية وسرعة المعالجة.</li>
+        <li>واجهات API RESTful منظمة لخدمة الموبايل والويب.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h4>🖥️ لوحات التحكم (Admin & Owner Dashboards)</h4>
+      <ul>
+        <li><strong>لوحة الإدارة (/admin)</strong>: إحصائيات عامة، إدارة المتاجر والفروع، الحملات والكوبونات، تتبع عمليات الاسترداد، وإرسال الإشعارات.</li>
+        <li><strong>لوحة التاجر (/owner)</strong>: متابعة أداء المتجر، إدارة العروض والكوبونات، والاطلاع على عمليات الاستبدال الخاصة به.</li>
+        <li>إدارة صلاحيات المستخدمين والتحكم بحالة الحساب (تفعيل/إيقاف).</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h4>📱 تطبيق العميل (Customer Experience)</h4>
+      <ul>
+        <li>تصفح العروض والحملات والفلترة الذكية حسب التصنيفات.</li>
+        <li>المطالبة بالكوبونات بضغطة زر وتوليد كود الـ QR مع مؤقت أمني.</li>
+        <li>ماسح كود المتجر الذكي للحصول على الخصم ونقاط الولاء فورياً.</li>
+        <li>محفظة نقاط الولاء واستبدال النقاط بالمكافآت.</li>
+        <li>دعم اللغتين العربية والإنجليزية (RTL)، والمظهر الداكن الفاخر.</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h4>⚡ تطبيق التاجر والكاشير (Merchant Terminal)</h4>
+      <ul>
+        <li>لوحة مؤشرات فورية لعمليات اليوم، العروض النشطة، ورصيد المحفظة.</li>
+        <li>ماسح ضوئي فائق السرعة عبر الكاميرا للتحقق من كود العميل وخصم الرسوم.</li>
+        <li>إطلاق عروض جديدة وتحديد الفترات والنسب والفروع بسهولة.</li>
+        <li>عرض كود المتجر الثابت للزبائن عند الدفع.</li>
+        <li>سجل تدقيق كامل لكافة العمليات السابقة.</li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>🧭 4. خطوات تجربة النظام عملياً (Quick Workflow)</h2>
+  
+  <p><span class="step-number">1</span> <strong>تجربة لوحة الإدارة</strong>: ادخل على <a href="http://46.225.118.110:8080/admin" target="_blank">لوحة الإدارة العامة</a> بالحساب: <code>admin@candelasmart.com</code> وكلمة المرور: <code>password</code> واستعرض المتاجر والعروض وسجل العمليات.</p>
+  
+  <p><span class="step-number">2</span> <strong>تجربة كاشير التاجر</strong>: ادخل على <a href="https://46.225.118.110" target="_blank">تطبيق كانديلا</a> برقم الهاتف: <code>+15550100</code> وكلمة المرور: <code>password</code>، سيفتح التطبيق فوراً شاشة كاشير التاجر المجهزة بالماسح ولوحة الإحصائيات.</p>
+  
+  <p><span class="step-number">3</span> <strong>تجربة العميل ومسح الكود</strong>: من متصفح آخر أو نافذة خفية، ادخل على <a href="https://46.225.118.110" target="_blank">التطبيق</a> بهاتف العميل: <code>+201011112222</code> وكلمة المرور: <code>password123</code>، اختر أحد العروض واضغط "احصل على الكوبون" ليظهر كود الـ QR، ثم امسحه من جهاز التاجر لتتم عملية الاستبدال فورياً وتُضاف النقاط وتُخصم الرسوم بنجاح!</p>
+
+  <div class="alert alert-amber">
+    <span>💡 <strong>ملاحظة للمستقبل:</strong> تم حفظ هذا الملف كوثيقة رسمية بصيغتي <strong>Markdown (DOCUMENTATION_AR.md)</strong> و <strong>HTML (DOCUMENTATION_AR.html)</strong> داخل مجلد المشروع، ويمكن فتحها بأي متصفح أو عبر Microsoft Word في أي وقت.</span>
+  </div>
+
+</div>
+
+</body>
+</html>
