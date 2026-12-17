@@ -28,8 +28,7 @@ class CustomBottomNavBar extends StatelessWidget {
 
     final barColor = isDark ? AppColors.darkSlateSurface : Colors.white;
     const activeColor = AppColors.primaryAmber;
-    final inactiveColor =
-        isDark ? Colors.white60 : AppColors.textSecondary;
+    final inactiveColor = isDark ? Colors.white60 : AppColors.textSecondary;
 
     return Directionality(
       textDirection: loc.textDirection,
@@ -37,11 +36,10 @@ class CustomBottomNavBar extends StatelessWidget {
         decoration: BoxDecoration(
           color: barColor,
           border: Border(
-              top: BorderSide(
-                color:
-                    isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
-                width: 1,
-              ),
+            top: BorderSide(
+              color: isDark ? AppColors.darkSlateBorder : AppColors.borderGrey,
+              width: 1,
+            ),
           ),
           boxShadow: [
             BoxShadow(
@@ -76,27 +74,31 @@ class CustomBottomNavBar extends StatelessWidget {
                 ),
 
                 // 3. Center Floating Action QR Button (🎟️)
-                GestureDetector(
-                  onTap: onQrTap,
-                  child: Container(
-                    transform: Matrix4.translationValues(0, -12, 0),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: activeColor,
-                      shape: BoxShape.circle,
-                      boxShadow: [
-                        BoxShadow(
-                          color: activeColor.withValues(alpha: 0.45),
-                          blurRadius: 14,
-                          spreadRadius: 2,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: const Icon(
-                      Icons.qr_code_scanner_rounded,
-                      color: AppColors.darkSlateSurface,
-                      size: 28,
+                Semantics(
+                  button: true,
+                  label: loc.tr('nav_qr'),
+                  child: GestureDetector(
+                    onTap: onQrTap,
+                    child: Container(
+                      transform: Matrix4.translationValues(0, -12, 0),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: activeColor,
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: activeColor.withValues(alpha: 0.45),
+                            blurRadius: 14,
+                            spreadRadius: 2,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.qr_code_scanner_rounded,
+                        color: AppColors.darkSlateSurface,
+                        size: 28,
+                      ),
                     ),
                   ),
                 ),

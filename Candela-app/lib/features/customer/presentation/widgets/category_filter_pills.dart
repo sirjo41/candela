@@ -25,6 +25,8 @@ class CategoryFilterPills extends StatelessWidget {
     'الرياضة': (Icons.fitness_center_rounded, 'Sports'),
     'أطفال': (Icons.toys_rounded, 'Kids'),
     'سفر': (Icons.flight_takeoff_rounded, 'Travel'),
+    'الترفيه': (Icons.local_activity_outlined, 'Entertainment'),
+    'الصحة': (Icons.health_and_safety_outlined, 'Health'),
     'سيارات': (Icons.directions_car_rounded, 'Cars'),
   };
 

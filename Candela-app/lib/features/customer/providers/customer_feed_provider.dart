@@ -34,6 +34,8 @@ class CustomerFeedProvider extends ChangeNotifier {
     'الرياضة',
     'أطفال',
     'سفر',
+    'الترفيه',
+    'الصحة',
     'سيارات',
   ];
 
@@ -88,7 +90,9 @@ class CustomerFeedProvider extends ChangeNotifier {
     'الجمال': {'جمال', 'beauty', 'wellness'},
     'الرياضة': {'رياضة', 'sport', 'sports', 'fitness'},
     'أطفال': {'الأطفال', 'kids', 'children'},
-    'سفر': {'السفر', 'travel'},
+    'سفر': {'السفر', 'travel', 'hotels', 'hotel', 'فنادق'},
+    'الترفيه': {'ترفيه', 'entertainment', 'activities', 'cinema'},
+    'الصحة': {'صحة', 'health', 'healthcare', 'medical'},
     'سيارات': {'السيارات', 'cars', 'automotive'},
   };
 

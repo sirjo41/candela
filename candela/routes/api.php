@@ -8,6 +8,7 @@ use App\Http\Controllers\Api\V1\OfferController;
 use App\Http\Controllers\Api\V1\ProfileController;
 use App\Http\Controllers\Api\V1\QrController;
 use App\Http\Controllers\Api\V1\QrVerificationController;
+use App\Http\Controllers\Api\V1\SavedOfferController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -38,6 +39,9 @@ Route::prefix('v1')->group(function () {
         Route::post('campaigns/{id}/claim', [CustomerController::class, 'claimCampaign']);
         Route::post('coupons/{id}/claim', [CustomerController::class, 'claimCoupon']);
         Route::post('offers/{id}/claim', [CustomerController::class, 'claimOffer']);
+        Route::get('saved-offers', [SavedOfferController::class, 'index']);
+        Route::put('saved-offers/{id}', [SavedOfferController::class, 'store'])->whereNumber('id');
+        Route::delete('saved-offers/{id}', [SavedOfferController::class, 'destroy'])->whereNumber('id');
         Route::get('qr-pass/{couponId}', [CustomerController::class, 'showQrPass']);
         Route::post('redeem-store', [CustomerController::class, 'redeemStoreQr']);
         Route::get('rewards', [CustomerController::class, 'rewards']);

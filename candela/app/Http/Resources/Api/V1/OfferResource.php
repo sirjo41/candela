@@ -27,6 +27,8 @@ class OfferResource extends JsonResource
         $redemptionsCount = max($redemptions, $usedCoupons, $redeemedCouponCount);
         $claimedCount = max($claims->count(), $redemptionsCount);
 
+        $finalPrice = $this->final_price !== null ? (float) $this->final_price : null;
+
         return [
             'id' => $this->id,
             'coupon_id' => $this->primaryCoupon?->id,
@@ -45,9 +47,9 @@ class OfferResource extends JsonResource
             'discount_rate' => (float) $this->discount_rate,
             'discount_type' => $this->primaryCoupon?->discount_type,
             'discount_value' => $this->primaryCoupon ? (float) $this->primaryCoupon->discount_value : null,
-            'final_price' => (float) $this->final_price,
-            'discounted_price' => (float) $this->final_price,
-            'final_price_formatted' => number_format((float) $this->final_price, 2).' D.L',
+            'final_price' => $finalPrice,
+            'discounted_price' => $finalPrice,
+            'final_price_formatted' => $finalPrice !== null ? number_format($finalPrice, 2).' D.L' : null,
             'currency' => 'D.L',
             'discount_badge' => $this->discount_badge,
             'creation_fee' => (float) $this->creation_fee,

@@ -4,8 +4,9 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/offer_model.dart';
 import 'offer_detail_bottom_sheet.dart';
+import 'save_offer_button.dart';
 
-/// Waffarha-inspired E-Voucher Offer Card.
+/// Customer offer card with price and redemption actions.
 /// Features a visual cover header with floating discount ribbon, countdown timer,
 /// store badge, clear deal title, price comparison (original vs discounted in D.L),
 /// and Claim / View QR action button.
@@ -143,7 +144,7 @@ class OfferCard extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // 1. Waffarha Visual Cover Header
+              // Offer cover
               Stack(
                 children: [
                   ClipRRect(
@@ -180,8 +181,8 @@ class OfferCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Top-Right Discount Ribbon
-                  Positioned(
+                  // Discount badge
+                  if (offer.discountBadge.isNotEmpty) Positioned(
                     top: 10,
                     right: 10,
                     child: Container(
@@ -243,9 +244,8 @@ class OfferCard extends StatelessWidget {
                       ),
                     ),
                   ),
-                  // Bottom-Right Store Avatar & Name Pill
                   Positioned(
-                    bottom: 10,
+                    bottom: 5,
                     right: 10,
                     left: 10,
                     child: Row(
@@ -281,30 +281,18 @@ class OfferCard extends StatelessWidget {
                           ),
                         ),
                         if (offer.category.isNotEmpty && !compact)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withValues(alpha: 0.2),
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(_getCategoryIcon(offer.category),
-                                    size: 11, color: Colors.white),
-                                const SizedBox(width: 4),
-                                Text(
-                                  offer.category,
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
+                          Flexible(
+                            child: Text(
+                              offer.category,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
+                        SaveOfferButton(offerId: offer.id, onCover: true),
                       ],
                     ),
                   ),

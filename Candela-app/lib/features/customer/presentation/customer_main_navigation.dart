@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -12,6 +13,8 @@ import '../../../core/theme/theme_provider.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/customer_feed_provider.dart';
+import '../providers/saved_offers_provider.dart';
+import '../models/store_directory.dart';
 import 'widgets/category_filter_pills.dart';
 import 'widgets/hero_promo_banner.dart';
 import 'widgets/offer_card.dart';
@@ -60,6 +63,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
   final TextEditingController _storesSearchController = TextEditingController();
   String _exploreSearchQuery = '';
   String _storesSearchQuery = '';
+  StoreCoordinates? _storeLocation;
+  bool _findingLocation = false;
 
   @override
   void initState() {
@@ -73,6 +78,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
       unawaited(_fetchSupportContacts());
       _startExploreRefresh();
       final auth = context.read<AuthProvider>();
+      unawaited(context.read<SavedOffersProvider>().selectCustomer(
+            auth.isMerchantAccount ? null : auth.user?.id.toString(),
+          ));
       await Future.wait([
         context.read<WalletProvider>().loadCustomer(
               auth.isMerchantAccount ? null : auth.user?.id.toString(),
@@ -935,70 +943,127 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
     );
   }
 
-  /// Build a compact "Maps" button that opens the store in Google Maps.
-  Widget _buildMapsButton(Map<dynamic, dynamic> store, dynamic loc) {
-    final lat = store['latitude'] ?? store['lat'];
-    final lng = store['longitude'] ?? store['lng'];
-    final name = (store['store_name'] ?? store['name'] ?? '').toString();
-    final address = (store['address'] ?? '').toString();
+  Future<void> _sortStoresNearMe() async {
+    if (_findingLocation) return;
+    final loc = AppLocalizations.of(context);
+    setState(() => _findingLocation = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw StateError('Location not available');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _storeLocation = (
+            latitude: position.latitude,
+            longitude: position.longitude,
+          ));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(loc.isArabic
+            ? 'الموقع غير متاح. تقدر تبحث باسم المتجر أو المنطقة.'
+            : 'Location unavailable. You can search by store name or area.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _findingLocation = false);
+    }
+  }
 
-    return ElevatedButton.icon(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.green.shade700,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      onPressed: () async {
-        Uri mapsUri;
-        if (lat != null && lng != null) {
-          final latD = double.tryParse(lat.toString());
-          final lngD = double.tryParse(lng.toString());
-          if (latD != null && lngD != null) {
-            final label = Uri.encodeComponent(name.isNotEmpty ? name : 'Store');
-            mapsUri = Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=$latD,$lngD&query_place_id=$label');
-          } else {
-            final query = Uri.encodeComponent(name.isNotEmpty
-                ? name
-                : address.isNotEmpty
-                    ? address
-                    : 'store');
-            mapsUri = Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=$query');
-          }
-        } else {
-          final query = Uri.encodeComponent(name.isNotEmpty
-              ? name
-              : address.isNotEmpty
-                  ? address
-                  : 'store');
-          mapsUri = Uri.parse(
-              'https://www.google.com/maps/search/?api=1&query=$query');
-        }
-        try {
-          final messenger = ScaffoldMessenger.of(context);
-          await launchUrl(mapsUri, mode: LaunchMode.externalApplication);
-          messenger.toString(); // keep reference alive
-        } catch (_) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+  Widget _buildMapsButton(Map store, AppLocalizations loc) {
+    final target = storeCoordinates(store);
+    final address = (store['address'] ?? '').toString().trim();
+    final name = (store['store_name'] ?? store['name'] ?? '').toString().trim();
+    final destination = target == null
+        ? [name, address].where((part) => part.isNotEmpty).join(', ')
+        : '${target.latitude},${target.longitude}';
+    return IconButton(
+      tooltip: loc.isArabic ? 'الاتجاهات' : 'Directions',
+      icon: const Icon(Icons.directions_outlined),
+      onPressed: destination.isEmpty
+          ? null
+          : () async {
+              final uri = Uri.https('www.google.com', '/maps/dir/', {
+                'api': '1',
+                'destination': destination,
+              });
+              try {
+                if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                  return;
+                }
+              } catch (_) {
+                // Fall through to the same message used when there is no handler.
+              }
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(loc.isArabic
-                    ? 'تعذر فتح خرائط جوجل'
-                    : 'Could not open Google Maps'),
-                backgroundColor: Colors.red.shade700,
+                    ? 'تعذر فتح الاتجاهات.'
+                    : 'Could not open directions.'),
+              ));
+            },
+    );
+  }
+
+  void _showSavedOffers() {
+    final loc = AppLocalizations.of(context);
+    final saved = context.read<SavedOffersProvider>();
+    unawaited(saved.refresh());
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          title: Text(loc.isArabic ? 'العروض المفضلة' : 'Saved offers'),
+        ),
+        body: Consumer2<CustomerFeedProvider, SavedOffersProvider>(
+          builder: (context, feed, saved, _) {
+            final offers = feed.offers.where((offer) => saved.isSaved(offer.id));
+            return RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait([saved.refresh(), _refreshExplore()]);
+              },
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 740),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (saved.isLoading && offers.isEmpty)
+                        const Center(child: CircularProgressIndicator())
+                      else if (offers.isEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.favorite_border),
+                          title: Text(saved.hasError
+                              ? (loc.isArabic ? 'تعذر تحميل المفضلة' : 'Could not load saved offers')
+                              : (loc.isArabic ? 'ما فيش عروض محفوظة' : 'No saved offers yet')),
+                          subtitle: Text(saved.hasError
+                              ? (loc.isArabic ? 'اسحب للتحديث.' : 'Pull to refresh.')
+                              : (loc.isArabic ? 'اضغط على القلب في أي عرض لحفظه هنا.' : 'Tap the heart on an offer to save it here.')),
+                        ),
+                      for (final offer in offers)
+                        OfferCard(
+                          key: ValueKey(offer.id),
+                          offer: offer,
+                          onClaim: () => _claimOffer(offer),
+                          onShowQr: () => _openQrForOffer(offer),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             );
-          }
-        }
-      },
-      icon: const Icon(Icons.map_rounded, size: 14),
-      label: Text(
-        loc.isArabic ? 'خريطة' : 'Maps',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+          },
+        ),
       ),
-    );
+    ));
   }
 
   @override
@@ -1109,6 +1174,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     // Actions: Notifications & Avatar
                     Row(
                       children: [
+                        if (!auth.isMerchantAccount)
+                          IconButton(
+                            tooltip: loc.isArabic ? 'العروض المفضلة' : 'Saved offers',
+                            icon: const Icon(Icons.favorite_border),
+                            onPressed: _showSavedOffers,
+                          ),
                         Consumer<NotificationProvider>(
                           builder: (context, notifProvider, _) {
                             final unread = notifProvider.unreadCount;
@@ -1228,9 +1299,27 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
   // ---------------------------------------------------------------------------
   // TAB 0: HOME / EXPLORE (استكشف - Waffarha-style Storefront)
   // ---------------------------------------------------------------------------
-  double _extractDiscountNum(String badge) {
-    final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(badge);
-    return match != null ? (double.tryParse(match.group(1)!) ?? 0.0) : 0.0;
+  String _searchText(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll(RegExp(r'[ـً-ْ]'), '')
+      .replaceAll('ى', 'ي');
+
+  void _showCampaigns() {
+    final loc = AppLocalizations.of(context);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text(loc.tr('exclusive_promos'))),
+        body: Consumer<CustomerFeedProvider>(
+          builder: (_, feed, __) => GridView.extent(
+            maxCrossAxisExtent: 380,
+            mainAxisExtent: 152,
+            padding: const EdgeInsets.all(16),
+            children: feed.filteredCampaigns.map(_buildCampaignCard).toList(),
+          ),
+        ),
+      ),
+    ));
   }
 
   Widget _buildExploreTab() {
@@ -1239,20 +1328,24 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
 
     return Consumer<CustomerFeedProvider>(
       builder: (context, feedProvider, _) {
-        final offers = feedProvider.filteredOffers.where((o) {
-          if (_exploreSearchQuery.isEmpty) return true;
-          final q = _exploreSearchQuery.toLowerCase();
-          return o.title.toLowerCase().contains(q) ||
-              o.storeName.toLowerCase().contains(q) ||
-              o.category.toLowerCase().contains(q) ||
-              o.description.toLowerCase().contains(q);
+        final search = _searchText(_exploreSearchQuery);
+        final searching = search.isNotEmpty;
+        final offers = feedProvider.filteredOffers.where((offer) {
+          if (!searching) return true;
+          final keywords = _searchText([
+            offer.title,
+            offer.storeName,
+            offer.category,
+            CustomerFeedProvider.normalizeCategory(offer.category),
+            offer.description,
+            offer.branchLocation,
+          ].join(' '));
+          return search.split(RegExp(r'\s+')).every(keywords.contains);
         }).toList();
 
-        // Apply Waffarha-style sorting
         switch (_exploreSort) {
           case 'highest_discount':
-            offers.sort((a, b) => _extractDiscountNum(b.discountBadge)
-                .compareTo(_extractDiscountNum(a.discountBadge)));
+            offers.sort((a, b) => b.percentageSavings.compareTo(a.percentageSavings));
             break;
           case 'lowest_price':
             offers.sort((a, b) {
@@ -1263,22 +1356,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
             break;
           case 'ending_soon':
             offers.sort((a, b) => a.validUntil.compareTo(b.validUntil));
-            break;
-          case 'latest':
-          default:
-            break;
         }
 
-        final hotDeals = [...feedProvider.filteredOffers]..sort((a, b) =>
-            _extractDiscountNum(b.discountBadge)
-                .compareTo(_extractDiscountNum(a.discountBadge)));
-        final spotlightDeals = hotDeals.take(5).toList();
-
-        final campaigns = feedProvider.filteredCampaigns.where((c) {
-          if (_exploreSearchQuery.isEmpty) return true;
-          final q = _exploreSearchQuery.toLowerCase();
-          return c.title.toLowerCase().contains(q) ||
-              c.storeName.toLowerCase().contains(q);
+        final spotlightDeals = ([...feedProvider.filteredOffers]
+              ..sort((a, b) => b.percentageSavings.compareTo(a.percentageSavings)))
+            .take(5)
+            .toList();
+        final campaigns = feedProvider.filteredCampaigns.where((campaign) {
+          if (!searching) return true;
+          final keywords = _searchText([
+            campaign.title,
+            campaign.storeName,
+            campaign.category,
+          ].join(' '));
+          return search.split(RegExp(r'\s+')).every(keywords.contains);
         }).toList();
 
         return RefreshIndicator(
@@ -1294,7 +1385,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Waffarha-style Top Search Bar
+                    // Search and category controls
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
                       child: Container(
@@ -1368,7 +1459,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                       ),
                     ),
 
-                    // 2. Waffarha Visual Category Icon Bar
+                    // Categories
                     CategoryFilterPills(
                       categories: feedProvider.availableCategories,
                       selectedCategory: feedProvider.selectedCategory,
@@ -1378,7 +1469,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     const SizedBox(height: 10),
 
                     // 3. Hero Promo Banner
-                    HeroPromoBanner(
+                    if (!searching) HeroPromoBanner(
                       onQrPassTap: () => _openQrModalSheet(),
                       onCampaignTap: (campaign) =>
                           _showCampaignCouponsModal(context, campaign),
@@ -1395,12 +1486,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     const SizedBox(height: 16),
 
                     // 4. Hot Deals Spotlight Carousel (عروض اليوم الساخنة)
-                    if (spotlightDeals.isNotEmpty &&
-                        _exploreSearchQuery.isEmpty) ...[
+                    if (spotlightDeals.isNotEmpty && !searching) ...[
                       _buildSectionHeader(
                         loc.isArabic
-                            ? 'عروض اليوم الساخنة 🔥'
-                            : 'Hot Deals Today 🔥',
+                            ? 'عروض مميزة'
+                            : 'Featured offers',
                       ),
                       SizedBox(
                         height: 256,
@@ -1432,7 +1522,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     if (campaigns.isNotEmpty) ...[
                       _buildSectionHeader(
                         loc.tr('exclusive_promos'),
-                        onSeeAll: () => setState(() => _currentIndex = 1),
+                        onSeeAll: searching ? null : _showCampaigns,
                       ),
                       SizedBox(
                         height: 140,
@@ -1449,16 +1539,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                       const SizedBox(height: 18),
                     ],
 
-                    // 6. All Deals Header + Waffarha Sort Chips & Grid/List Toggle
+                    // Results and display controls
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            loc.isArabic
-                                ? 'جميع العروض (${offers.length})'
-                                : '${loc.tr('top_offers')} (${offers.length})',
+                            searching
+                                ? (loc.isArabic
+                                    ? 'نتائج البحث (${offers.length})'
+                                    : 'Search results (${offers.length})')
+                                : (loc.isArabic
+                                    ? 'العروض (${offers.length})'
+                                    : 'Offers (${offers.length})'),
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -1557,7 +1651,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                                   : 2,
                                           crossAxisSpacing: 14,
                                           mainAxisSpacing: 14,
-                                          mainAxisExtent: 262,
+                                          mainAxisExtent: 262 +
+                                              75 * (MediaQuery.textScalerOf(ctx).scale(1) - 1).clamp(0, 2),
                                         ),
                                         itemCount: offers.length,
                                         itemBuilder: (context, index) {
@@ -1744,15 +1839,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
 
     return Consumer<CustomerFeedProvider>(
       builder: (context, feedProvider, _) {
-        final stores = feedProvider.stores.where((store) {
-          if (_storesSearchQuery.isEmpty) return true;
-          final q = _storesSearchQuery.toLowerCase();
-          final name = (store['store_name'] ?? store['name'] ?? '')
-              .toString()
-              .toLowerCase();
-          final addr = (store['address'] ?? '').toString().toLowerCase();
-          return name.contains(q) || addr.contains(q);
+        final search = _searchText(_storesSearchQuery);
+        final matches = feedProvider.stores.whereType<Map>().where((store) {
+          final name = (store['store_name'] ?? store['name'] ?? '').toString();
+          final address = (store['address'] ?? '').toString();
+          final branches = store['branches'];
+          return _searchText(name).contains(search) ||
+              _searchText(address).contains(search) ||
+              (branches is List && branches.whereType<Map>().any((branch) =>
+                  _searchText((branch['address'] ?? '').toString()).contains(search)));
         }).toList();
+        final location = _storeLocation;
+        final stores = location == null
+            ? matches
+            : rankStoresByDistance(matches, location);
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -1879,6 +1979,26 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     ),
                     const SizedBox(height: 16),
 
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _findingLocation ? null : _sortStoresNearMe,
+                          icon: const Icon(Icons.my_location),
+                          label: Text(_findingLocation
+                              ? (loc.isArabic ? 'نحدد موقعك…' : 'Finding your location…')
+                              : (loc.isArabic ? 'رتّب حسب الأقرب' : 'Sort by nearest')),
+                        ),
+                        if (location != null)
+                          TextButton(
+                            onPressed: () => setState(() => _storeLocation = null),
+                            child: Text(loc.isArabic ? 'عرض كل المتاجر' : 'Default order'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
                     // Stores Directory List
                     if (feedProvider.isLoadingStores)
                       const Center(
@@ -1919,7 +2039,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                           final name =
                               store['store_name'] ?? store['name'] ?? '';
                           final address = (store['address'] ?? '').toString();
-                          final distance = store['distance']?.toString();
+                          final kilometers = store['distance_km'] as num?;
+                          final distance = location != null && kilometers != null
+                              ? '${kilometers.toStringAsFixed(1)} ${loc.isArabic ? 'كم' : 'km'}'
+                              : null;
                           final openHours = store['open_hours']?.toString();
                           final rating = store['rating'];
 
@@ -1927,12 +2050,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                               distance != null && distance.isNotEmpty;
                           final hasOpenHours =
                               openHours != null && openHours.isNotEmpty;
+                          final storeId = store['id']?.toString();
                           final storeOffersCount = feedProvider.offers
-                              .where((o) =>
-                                  o.isActive &&
-                                  o.remainingTime > Duration.zero &&
-                                  o.storeName.toLowerCase() ==
-                                      name.toString().toLowerCase())
+                              .where((offer) => storeId != null && offer.storeId == storeId)
                               .length;
 
                           return Container(
@@ -2962,9 +3082,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     ],
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'كوبونات وعروض المتجر المتاحة',
-                    style: TextStyle(
+                  Text(
+                    loc.isArabic ? 'عروض المتجر' : 'Store offers',
+                    style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.bold),
@@ -2972,10 +3092,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                   const SizedBox(height: 12),
                   Expanded(
                     child: storeOffers.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
-                                'لا توجد كوبونات مخصصة لهذا المتجر حالياً.',
-                                style: TextStyle(
+                                loc.isArabic ? 'لا توجد عروض لهذا المتجر حالياً.' : 'This store has no current offers.',
+                                style: const TextStyle(
                                     color: Colors.white60, fontSize: 13)),
                           )
                         : ListView.builder(

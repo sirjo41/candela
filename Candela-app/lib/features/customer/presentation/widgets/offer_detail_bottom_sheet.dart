@@ -5,8 +5,9 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/offer_model.dart';
 import '../../providers/customer_feed_provider.dart';
+import 'save_offer_button.dart';
 
-/// Waffarha-inspired Deal Details Modal Bottom Sheet.
+/// Deal details and redemption actions.
 /// Shows full deal cover, discount ribbon, price & savings breakdown,
 /// branch info, 3-step redemption guide, and instant Claim / Show QR CTA.
 class OfferDetailBottomSheet extends StatefulWidget {
@@ -194,8 +195,8 @@ class _OfferDetailBottomSheetState extends State<OfferDetailBottomSheet>
                         ),
                       ),
                     ),
-                    // Discount Ribbon Badge
-                    Positioned(
+                    // Discount ribbon
+                    if (offer.discountBadge.isNotEmpty) Positioned(
                       top: 16,
                       right: 16,
                       child: Container(
@@ -301,6 +302,8 @@ class _OfferDetailBottomSheetState extends State<OfferDetailBottomSheet>
                                 ),
                               ),
                             ),
+                          if (!widget.isUnavailable)
+                            SaveOfferButton(offerId: offer.id, onCover: true),
                         ],
                       ),
                     ),

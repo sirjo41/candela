@@ -93,7 +93,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
     XFile? image;
     String? saveError;
 
-    final categories = {'المطاعم', 'الملابس', 'الإلكترونيات', 'الجمال', 'الرياضة', 'أطفال', 'سفر', 'سيارات', selectedCategory};
+    final categories = {'المطاعم', 'الملابس', 'الإلكترونيات', 'الجمال', 'الرياضة', 'أطفال', 'سفر', 'الترفيه', 'الصحة', 'سيارات', selectedCategory};
 
     final route = ModalBottomSheetRoute<void>(
       isScrollControlled: true,

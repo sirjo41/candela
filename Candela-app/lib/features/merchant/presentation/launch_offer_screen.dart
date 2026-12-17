@@ -42,6 +42,8 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
     'الرياضة',
     'أطفال',
     'سفر',
+    'الترفيه',
+    'الصحة',
     'سيارات',
   ];
 
