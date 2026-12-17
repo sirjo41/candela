@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
 class Offer extends Model
@@ -17,6 +18,7 @@ class Offer extends Model
         'store_id',
         'title',
         'description',
+        'terms',
         'category',
         'original_price',
         'discount_rate',
@@ -44,6 +46,7 @@ class Offer extends Model
         'is_active' => 'boolean',
     ];
 
+    /** @return BelongsTo<Store, $this> */
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class, 'store_id');
@@ -54,9 +57,23 @@ class Offer extends Model
         return $this->store();
     }
 
+    /** @return HasMany<Coupon, $this> */
     public function coupons(): HasMany
     {
         return $this->hasMany(Coupon::class);
+    }
+
+    /** @return HasOne<Coupon, $this> */
+    public function primaryCoupon(): HasOne
+    {
+        return $this->hasOne(Coupon::class)->oldestOfMany();
+    }
+
+    /** @param Builder<Offer> $query
+     * @return Builder<Offer> */
+    public function scopeDiscoverable(Builder $query): Builder
+    {
+        return $query->active()->whereHas('store', fn (Builder $store) => $store->where('is_active', true));
     }
 
     public function redemptions(): HasMany
@@ -69,19 +86,24 @@ class Offer extends Model
      */
     public static function calculateFinalPrice(float $originalPrice, float $discountRate): float
     {
-        if ($originalPrice <= 0) return 0.0;
+        if ($originalPrice <= 0) {
+            return 0.0;
+        }
         $discountAmount = ($originalPrice * $discountRate) / 100.0;
         $final = $originalPrice - $discountAmount;
+
         return round(max(0, $final), 2);
     }
 
     /**
      * Scope query to filter active and non-expired offers.
      */
+    /** @param Builder<Offer> $query
+     * @return Builder<Offer> */
     public function scopeActive(Builder $query): Builder
     {
         return $query->where('is_active', true)
-                     ->where('valid_until', '>', now());
+            ->where('valid_until', '>', now());
     }
 
     /**
@@ -96,7 +118,7 @@ class Offer extends Model
         if (strtolower($category) === 'hot deals') {
             return $query->where(function ($q) {
                 $q->where('discount_rate', '>=', 40)
-                  ->orWhere('category', 'Hot Deals');
+                    ->orWhere('category', 'Hot Deals');
             });
         }
 
@@ -111,6 +133,7 @@ class Offer extends Model
         if ($minDiscount === null || $minDiscount <= 0) {
             return $query;
         }
+
         return $query->where('discount_rate', '>=', $minDiscount);
     }
 
@@ -123,11 +146,11 @@ class Offer extends Model
             return $query;
         }
 
-        $haversine = "(6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude))))";
+        $haversine = '(6371 * acos(cos(radians(?)) * cos(radians(latitude)) * cos(radians(longitude) - radians(?)) + sin(radians(?)) * sin(radians(latitude))))';
 
         return $query->select('*')
-                     ->selectRaw("{$haversine} AS distance_km", [$latitude, $longitude, $latitude])
-                     ->having('distance_km', '<=', $radiusKm)
-                     ->orderBy('distance_km', 'asc');
+            ->selectRaw("{$haversine} AS distance_km", [$latitude, $longitude, $latitude])
+            ->having('distance_km', '<=', $radiusKm)
+            ->orderBy('distance_km', 'asc');
     }
 }

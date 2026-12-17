@@ -15,6 +15,11 @@ class OfferModel {
   final bool isActive;
   final String description;
   final String? campaignId;
+  final String? couponId;
+  final String? storeId;
+  final String? terms;
+  final String? storeAddress;
+  final String? storePhone;
 
   OfferModel({
     required this.id,
@@ -32,6 +37,11 @@ class OfferModel {
     this.isActive = true,
     this.description = '',
     this.campaignId,
+    this.couponId,
+    this.storeId,
+    this.terms,
+    this.storeAddress,
+    this.storePhone,
   }) : title = (title != null && title.isNotEmpty)
             ? title
             : (description.isNotEmpty ? description : storeName);
@@ -104,6 +114,13 @@ class OfferModel {
       bannerImageUrl: bannerImageUrl ?? this.bannerImageUrl,
       isClaimed: isClaimed ?? this.isClaimed,
       description: description ?? this.description,
+      isActive: isActive,
+      campaignId: campaignId,
+      couponId: couponId,
+      storeId: storeId,
+      terms: terms,
+      storeAddress: storeAddress,
+      storePhone: storePhone,
     );
   }
 
@@ -112,8 +129,10 @@ class OfferModel {
     final descVal = json['description'] ?? '';
     final titleVal = json['title'] ?? json['name'] ?? (descVal.toString().isNotEmpty ? descVal.toString() : storeNameVal);
 
-    double? origP = (json['original_price'] as num?)?.toDouble();
-    double? discP = (json['discounted_price'] as num?)?.toDouble() ?? (json['final_price'] as num?)?.toDouble();
+    final origP = double.tryParse(json['original_price']?.toString() ?? '');
+    final discP = double.tryParse(
+      (json['discounted_price'] ?? json['final_price'])?.toString() ?? '',
+    );
 
     final rawBadge = json['discount_badge'] ?? json['discount'];
     final badgeStr = formatDiscountBadge(
@@ -144,6 +163,11 @@ class OfferModel {
       isActive: json['is_active'] ?? true,
       description: descVal.toString(),
       campaignId: json['campaign_id']?.toString(),
+      couponId: json['coupon_id']?.toString(),
+      storeId: json['store_id']?.toString(),
+      terms: json['terms']?.toString(),
+      storeAddress: json['store_address']?.toString(),
+      storePhone: json['store_phone']?.toString(),
     );
   }
 
@@ -162,6 +186,13 @@ class OfferModel {
       'banner_image_url': bannerImageUrl,
       'is_claimed': isClaimed,
       'description': description,
+      'is_active': isActive,
+      'campaign_id': campaignId,
+      'coupon_id': couponId,
+      'store_id': storeId,
+      'terms': terms,
+      'store_address': storeAddress,
+      'store_phone': storePhone,
     };
   }
 }

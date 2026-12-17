@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/currency_formatter.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../providers/merchant_provider.dart';
 import 'widgets/quick_action_card.dart';
 import 'qr_scanner_screen.dart';
@@ -11,11 +11,15 @@ import 'qr_scanner_screen.dart';
 class MerchantDashboardScreen extends StatelessWidget {
   final Function(int) onNavigateTab;
   final VoidCallback onLaunchOffer;
+  final VoidCallback onActiveOffers;
+  final VoidCallback onWallet;
 
   const MerchantDashboardScreen({
     super.key,
     required this.onNavigateTab,
     required this.onLaunchOffer,
+    required this.onActiveOffers,
+    required this.onWallet,
   });
 
   void _showPricingPlansModal(BuildContext context) {
@@ -164,13 +168,17 @@ class MerchantDashboardScreen extends StatelessWidget {
                           ),
                           child: Row(
                             children: [
-                              const CircleAvatar(
-                                radius: 26,
-                                backgroundColor: AppColors.primaryAmber,
-                                child: Icon(
-                                  Icons.storefront_rounded,
-                                  color: AppColors.darkBackground,
-                                  size: 28,
+                              IconButton(
+                                tooltip: 'افتح إعدادات متجرك',
+                                onPressed: () => onNavigateTab(4),
+                                icon: const CircleAvatar(
+                                  radius: 26,
+                                  backgroundColor: AppColors.primaryAmber,
+                                  child: Icon(
+                                    Icons.storefront_rounded,
+                                    color: AppColors.darkBackground,
+                                    size: 28,
+                                  ),
                                 ),
                               ),
                               const SizedBox(width: 12),
@@ -248,7 +256,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                                 icon: Icons.local_offer_rounded,
                                 color: AppColors.primaryAmber,
                                 isDark: isDark,
-                                onTap: () => onNavigateTab(1),
+                                onTap: onActiveOffers,
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -331,7 +339,7 @@ class MerchantDashboardScreen extends StatelessWidget {
                                     ? AppColors.darkAmberAccent
                                     : AppColors.primaryAmberDark,
                                 isDark: isDark,
-                                onTap: () => onNavigateTab(3),
+                                onTap: onWallet,
                               ),
                             ),
                           ],
@@ -399,9 +407,9 @@ class MerchantDashboardScreen extends StatelessWidget {
                             ),
                             QuickActionCard(
                               title: 'المحفظة',
-                              subtitle: 'الرصيد والسجل',
+                              subtitle: 'الاشتراك وشحن الرصيد',
                               icon: Icons.account_balance_wallet_rounded,
-                              onTap: () => onNavigateTab(3),
+                              onTap: onWallet,
                             ),
                           ],
                         ),

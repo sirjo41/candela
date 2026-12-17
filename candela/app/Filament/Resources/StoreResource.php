@@ -6,7 +6,6 @@ use App\Filament\Resources\StoreResource\Pages;
 use App\Filament\Resources\StoreResource\RelationManagers\StoreBranchesRelationManager;
 use App\Models\Store;
 use App\Models\User;
-use UnitEnum;
 use BackedEnum;
 use Filament\Actions\EditAction;
 use Filament\Actions\RestoreAction;
@@ -24,11 +23,14 @@ use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\ImageColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
+use UnitEnum;
 
 class StoreResource extends Resource
 {
     protected static ?string $model = Store::class;
+
     protected static string|BackedEnum|null $navigationIcon = 'heroicon-o-building-storefront';
+
     protected static string|UnitEnum|null $navigationGroup = 'Store Management';
 
     public static function form(Schema $schema): Schema
@@ -51,6 +53,8 @@ class StoreResource extends Resource
                     ->numeric()
                     ->prefix('D.L')
                     ->default(500)
+                    ->minValue(0)
+                    ->disabledOn('edit')
                     ->required(),
 
                 TextInput::make('creation_fee_rate')
@@ -129,9 +133,9 @@ class StoreResource extends Resource
                                 ->dehydrated(false)
                                 ->minLength(6),
                         ])
-                        ->columns(2)
-                        ->visible(fn ($get) => $get('owner_option') === 'new')
-                        ->columnSpanFull(),
+                            ->columns(2)
+                            ->visible(fn ($get) => $get('owner_option') === 'new')
+                            ->columnSpanFull(),
                     ])
                     ->columnSpanFull()
                     ->collapsible(),
@@ -202,7 +206,7 @@ class StoreResource extends Resource
                     ->badge()
                     ->color('warning'),
             ])
-            ->filters([ Tables\Filters\TrashedFilter::make() ])
+            ->filters([Tables\Filters\TrashedFilter::make()])
             ->actions([
                 EditAction::make(),
                 RestoreAction::make(),

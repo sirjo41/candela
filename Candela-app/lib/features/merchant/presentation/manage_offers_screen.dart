@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../models/merchant_offer_item.dart';
 import '../providers/merchant_provider.dart';
-import 'launch_offer_screen.dart';
+import 'widgets/offer_image_field.dart';
 
 /// Manage Offers & Analytics Screen (إدارة العروض والتحليلات)
 /// Optimized for mobile phone screens with responsive horizontal scrolling and touch-friendly controls.
 class ManageOffersScreen extends StatefulWidget {
-  final VoidCallback? onCreateNewOffer;
+  final VoidCallback onCreateNewOffer;
+  final int activeOffersRequest;
 
   const ManageOffersScreen({
     super.key,
-    this.onCreateNewOffer,
+    required this.onCreateNewOffer,
+    this.activeOffersRequest = 0,
   });
 
   @override
@@ -34,19 +37,16 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
     super.dispose();
   }
 
-  void _openLaunchOffer() {
-    if (widget.onCreateNewOffer != null) {
-      widget.onCreateNewOffer!();
-    } else {
-      Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => const LaunchOfferScreen()),
-      );
+  @override
+  void didUpdateWidget(covariant ManageOffersScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.activeOffersRequest != oldWidget.activeOffersRequest) {
+      _tabController.index = 1;
     }
   }
 
-  void _showDeleteDialog(BuildContext context, MerchantOfferItem offer) {
-    showDialog(
+  Future<void> _showDeleteDialog(BuildContext context, MerchantOfferItem offer) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
@@ -66,32 +66,36 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(backgroundColor: AppColors.errorRed),
-              onPressed: () {
-                Provider.of<MerchantProvider>(context, listen: false).deleteOffer(offer.id);
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('تم حذف العرض بنجاح.')),
-                );
-              },
+              onPressed: () => Navigator.pop(ctx, true),
               child: const Text('حذف الآن', style: TextStyle(color: Colors.white)),
             ),
           ],
         ),
       ),
     );
+    if (confirmed != true || !context.mounted) return;
+    final merchant = context.read<MerchantProvider>();
+    final success = await merchant.deleteOffer(offer.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(success ? 'تم حذف العرض.' : (merchant.errorMessage ?? 'تعذر حذف العرض.')),
+    ));
   }
 
-  void _showEditModal(BuildContext context, MerchantOfferItem offer) {
+  Future<void> _showEditModal(BuildContext context, MerchantOfferItem offer) async {
+    final pageContext = context;
     final titleController = TextEditingController(text: offer.title);
     final badgeController = TextEditingController(text: offer.discountBadge);
     final descController = TextEditingController(text: offer.description);
+    final termsController = TextEditingController(text: offer.terms);
     String selectedCategory = offer.category.isNotEmpty ? offer.category : 'المطاعم';
     bool isSaving = false;
+    XFile? image;
+    String? saveError;
 
-    final categories = ['المطاعم', 'الملابس', 'الإلكترونيات', 'الجمال', 'الرياضة', 'أطفال', 'سفر', 'سيارات'];
+    final categories = {'المطاعم', 'الملابس', 'الإلكترونيات', 'الجمال', 'الرياضة', 'أطفال', 'سفر', 'سيارات', selectedCategory};
 
-    showModalBottomSheet(
-      context: context,
+    final route = ModalBottomSheetRoute<void>(
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
@@ -156,6 +160,13 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                             ],
                           ),
                           const Divider(height: 24, color: Colors.white12),
+
+                          OfferImageField(
+                            existingUrl: offer.imageUrl,
+                            enabled: !isSaving,
+                            onChanged: (picked) => image = picked,
+                          ),
+                          const SizedBox(height: 12),
 
                           // 1. Title Field
                           const Text(
@@ -293,7 +304,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
 
                           // 4. Description Field
                           const Text(
-                            'وصف العرض والشروط',
+                            'تفاصيل العرض',
                             style: TextStyle(color: AppColors.primaryAmber, fontSize: 13, fontWeight: FontWeight.bold),
                           ),
                           const SizedBox(height: 6),
@@ -302,7 +313,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                             maxLines: 2,
                             style: const TextStyle(color: Colors.white, fontSize: 14),
                             decoration: InputDecoration(
-                              hintText: 'أدخل التفاصيل الشروط والتفاصيل المتاحة...',
+                              hintText: 'أدخل تفاصيل العرض',
                               hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
                               filled: true,
                               fillColor: const Color(0xFF262A36),
@@ -320,6 +331,18 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                                 borderRadius: BorderRadius.circular(14),
                                 borderSide: const BorderSide(color: AppColors.primaryAmber, width: 1.5),
                               ),
+                            ),
+                          ),
+                          const SizedBox(height: 16),
+
+                          TextField(
+                            controller: termsController,
+                            maxLines: 2,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: const InputDecoration(
+                              labelText: 'شروط العرض (اختياري)',
+                              labelStyle: TextStyle(color: AppColors.primaryAmber),
+                              prefixIcon: Icon(Icons.rule_outlined),
                             ),
                           ),
                           const SizedBox(height: 16),
@@ -385,6 +408,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
 
                               setModalState(() {
                                 isSaving = true;
+                                saveError = null;
                               });
 
                               final merchant = Provider.of<MerchantProvider>(context, listen: false);
@@ -393,21 +417,23 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                                 'category': selectedCategory,
                                 'discount_badge': newBadge.isNotEmpty ? newBadge : 'عرض خاص',
                                 'description': newDesc,
-                              });
+                                'terms': termsController.text.trim(),
+                              }, image: image);
 
-                              if (ctx.mounted) {
+                              if (!ctx.mounted) return;
+                              if (success) {
                                 Navigator.pop(ctx);
+                                if (pageContext.mounted) {
+                                  ScaffoldMessenger.of(pageContext).showSnackBar(
+                                    const SnackBar(content: Text('تم حفظ تعديلات العرض.')),
+                                  );
+                                }
+                                return;
                               }
-
-                              if (context.mounted) {
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    backgroundColor: success ? AppColors.successGreen : AppColors.errorRed,
-                                    behavior: SnackBarBehavior.floating,
-                                    content: Text(success ? 'تم تحديث كافة بيانات العرض بنجاح وبقائه متزامناً مع قاعدة البيانات.' : 'حدث خطأ أثناء تعديل العرض.'),
-                                  ),
-                                );
-                              }
+                              setModalState(() {
+                                isSaving = false;
+                                saveError = merchant.errorMessage ?? 'تعذر حفظ التعديلات.';
+                              });
                             },
                             child: isSaving
                                 ? const SizedBox(
@@ -420,10 +446,15 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                                     children: [
                                       Icon(Icons.save_rounded, size: 20),
                                       SizedBox(width: 8),
-                                      Text('حفظ التعديلات والتزامن', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                                      Text('حفظ التعديلات', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                                     ],
                                   ),
                           ),
+                          if (saveError != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Text(saveError!, style: const TextStyle(color: AppColors.errorRed)),
+                            ),
                         ],
                       ),
                     ),
@@ -435,6 +466,12 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
         );
       },
     );
+    await Navigator.of(context).push(route);
+    await route.completed;
+    titleController.dispose();
+    badgeController.dispose();
+    descController.dispose();
+    termsController.dispose();
   }
 
   @override
@@ -518,7 +555,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
           foregroundColor: AppColors.darkSlate,
           icon: const Icon(Icons.add_circle_outline_rounded),
           label: const Text('إطلاق عرض جديد', style: TextStyle(fontWeight: FontWeight.bold)),
-          onPressed: _openLaunchOffer,
+          onPressed: widget.onCreateNewOffer,
         ),
       ),
     );
@@ -564,7 +601,7 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
               ),
               icon: const Icon(Icons.add_rounded),
               label: const Text('إطلاق أول عرض الآن'),
-              onPressed: _openLaunchOffer,
+              onPressed: widget.onCreateNewOffer,
             ),
           ],
         ),
@@ -732,9 +769,15 @@ class _ManageOffersScreenState extends State<ManageOffersScreen> with SingleTick
                         Switch(
                           value: isActive,
                           activeThumbColor: AppColors.primaryAmber,
-                          onChanged: (_) {
-                            merchant.toggleOfferStatus(offer.id);
-                          },
+                          onChanged: merchant.isUpdatingOffer(offer.id) || offer.status == 'expired'
+                              ? null
+                              : (_) async {
+                                  final success = await merchant.toggleOfferStatus(offer);
+                                  if (!context.mounted || success) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                    content: Text(merchant.errorMessage ?? 'تعذر تغيير حالة العرض.'),
+                                  ));
+                                },
                         ),
                         Text(
                           isActive ? 'إيقاف' : 'تفعيل',

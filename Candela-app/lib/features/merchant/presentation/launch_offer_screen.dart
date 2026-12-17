@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/currency_formatter.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../models/merchant_offer_form.dart';
 import '../providers/merchant_provider.dart';
+import 'merchant_subscription_screen.dart';
 import 'widgets/live_offer_preview_card.dart';
+import 'widgets/offer_image_field.dart';
 
 /// Launch New Offer Form Screen matching reference screenshot IMG-20260725-WA0014.jpg
 /// Includes live preview card, category selector, branch checkboxes, price inputs & creation fee badge in RTL mode.
@@ -19,6 +22,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
   final _formKey = GlobalKey<FormState>();
   final MerchantOfferForm _form = MerchantOfferForm();
   bool _showPreview = false;
+  XFile? _image;
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
@@ -61,7 +65,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       if (!mounted) return;
       final merchant = Provider.of<MerchantProvider>(context, listen: false);
       setState(() {
-        _form.creationFee = merchant.creationFeeRate;
+        _form.creationFee = merchant.offerCreationFee;
         _form.redemptionFee = merchant.redemptionFeeRate;
       });
     });
@@ -109,7 +113,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final merchant = Provider.of<MerchantProvider>(context, listen: false);
-    final success = await merchant.createOffer(_form);
+    final success = await merchant.createOffer(_form, image: _image);
 
     if (!mounted) return;
 
@@ -137,6 +141,10 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       if (Navigator.canPop(context)) {
         Navigator.pop(context);
       }
+    } else if (merchant.requiresWalletFunding) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const MerchantSubscriptionScreen()),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -242,6 +250,12 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                     ),
                     const SizedBox(height: 14),
 
+                    OfferImageField(
+                      enabled: !merchant.isLoading,
+                      onChanged: (image) => _image = image,
+                    ),
+                    const SizedBox(height: 12),
+
                     // Offer Title Input
                     TextFormField(
                       controller: _titleController,
@@ -291,9 +305,19 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                       controller: _descriptionController,
                       maxLines: 2,
                       decoration: const InputDecoration(
-                        labelText: 'تفاصيل وشروط العرض',
+                        labelText: 'تفاصيل العرض',
                         prefixIcon: Icon(Icons.description_outlined,
                             color: AppColors.darkSlate),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      onChanged: (terms) => _form.terms = terms,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'شروط العرض (اختياري)',
+                        prefixIcon: Icon(Icons.rule_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -607,7 +631,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14)),
                             ),
-                            onPressed: _submitOffer,
+                            onPressed: merchant.isLoading ? null : _submitOffer,
                             child: const Text(
                               'إطلاق العرض',
                               style: TextStyle(

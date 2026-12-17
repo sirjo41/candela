@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../core/theme/app_colors.dart';
 import '../providers/merchant_provider.dart';
 
 /// QR Verification Scanner Screen matching reference screenshot IMG-20260725-WA0015.jpg
@@ -29,6 +29,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingOb
 
   Future<void> _initCamera() async {
     _cameraController = MobileScannerController(
+      autoStart: false,
       detectionSpeed: DetectionSpeed.normal,
       facing: CameraFacing.back,
     );
@@ -85,15 +86,17 @@ class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingOb
 
     if (!mounted) return;
 
-    _showFeedbackBottomSheet(result);
-
+    await _showFeedbackBottomSheet(result);
+    if (!mounted) return;
+    _manualInputController.clear();
     setState(() {
+      _isScannerActive = true;
       _isProcessing = false;
     });
   }
 
-  void _showFeedbackBottomSheet(VerificationResult result) {
-    showModalBottomSheet(
+  Future<void> _showFeedbackBottomSheet(VerificationResult result) async {
+    await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -220,13 +223,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingOb
                     minimumSize: const Size.fromHeight(48),
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
-                  onPressed: () {
-                    Navigator.pop(ctx);
-                    setState(() {
-                      _isScannerActive = true;
-                      _manualInputController.clear();
-                    });
-                  },
+                  onPressed: () => Navigator.pop(ctx),
                   child: Text(
                     result.isSuccess ? 'مسح كوبون آخر' : 'إغلاق المحاولة',
                     style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
@@ -237,11 +234,7 @@ class _QrScannerScreenState extends State<QrScannerScreen> with WidgetsBindingOb
           ),
         );
       },
-    ).then((_) {
-      setState(() {
-        _isScannerActive = true;
-      });
-    });
+    );
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -13,6 +15,7 @@ import '../providers/customer_feed_provider.dart';
 import 'widgets/category_filter_pills.dart';
 import 'widgets/hero_promo_banner.dart';
 import 'widgets/offer_card.dart';
+import 'widgets/offer_detail_bottom_sheet.dart';
 import 'widgets/custom_bottom_nav_bar.dart';
 import 'widgets/edit_profile_dialog.dart';
 import 'widgets/change_password_dialog.dart';
@@ -20,6 +23,7 @@ import 'widgets/qr_coupon_bottom_sheet.dart';
 import 'customer_scan_merchant_screen.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../models/campaign_model.dart';
+import '../models/offer_model.dart';
 
 /// Comprehensive Customer Main Navigation Scaffold
 /// Features 5-tab responsive navigation:
@@ -35,13 +39,16 @@ class CustomerMainNavigation extends StatefulWidget {
   State<CustomerMainNavigation> createState() => _CustomerMainNavigationState();
 }
 
-class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
+class _CustomerMainNavigationState extends State<CustomerMainNavigation>
+    with WidgetsBindingObserver {
   final ApiClient _apiClient = ApiClient();
   int _currentIndex = 0;
   int _walletSubTab = 0; // 0: Active, 1: Used, 2: Expired
   String _exploreSort =
       'latest'; // latest, highest_discount, lowest_price, ending_soon
   bool _isGridView = false;
+  Timer? _exploreRefreshTimer;
+  final Set<String> _claimingOfferIds = {};
 
   // Support Contacts loaded dynamically from backend API /support
   Map<String, String?> _supportContacts = {};
@@ -57,41 +64,64 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final walletProvider =
-          Provider.of<WalletProvider>(context, listen: false);
-      final feedProvider =
-          Provider.of<CustomerFeedProvider>(context, listen: false);
-
-      walletProvider.fetchWallet().then((_) {
-        if (mounted) {
-          final claimedIds = <String>{
-            for (var c in walletProvider.activeCoupons) ...[
-              if (c['id'] != null) c['id'].toString(),
-              if (c['coupon_id'] != null) c['coupon_id'].toString(),
-              if (c['code'] != null) c['code'].toString(),
-            ],
-          };
-          feedProvider.syncClaimedStatus(claimedIds);
-        }
-      });
-
-      feedProvider.fetchFeedData().then((_) {
-        if (mounted) {
-          final claimedIds = <String>{
-            for (var c in walletProvider.activeCoupons) ...[
-              if (c['id'] != null) c['id'].toString(),
-              if (c['coupon_id'] != null) c['coupon_id'].toString(),
-              if (c['code'] != null) c['code'].toString(),
-            ],
-          };
-          feedProvider.syncClaimedStatus(claimedIds);
-        }
-      });
-      feedProvider.fetchCampaigns();
-      feedProvider.fetchStores();
-      _fetchSupportContacts();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final feed = context.read<CustomerFeedProvider>();
+      feed.selectCategory(CustomerFeedProvider.allCategories);
+      unawaited(feed.fetchStores());
+      unawaited(_fetchSupportContacts());
+      _startExploreRefresh();
+      final auth = context.read<AuthProvider>();
+      await Future.wait([
+        context.read<WalletProvider>().loadCustomer(
+              auth.isMerchantAccount ? null : auth.user?.id.toString(),
+            ),
+        _refreshExplore(),
+      ]);
+      if (mounted) _syncClaimedOffers();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _exploreRefreshTimer?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _startExploreRefresh();
+      if (_currentIndex == 0) unawaited(_refreshExplore());
+    }
+  }
+
+  void _startExploreRefresh() {
+    _exploreRefreshTimer?.cancel();
+    _exploreRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_currentIndex == 0) unawaited(_refreshExplore());
+    });
+  }
+
+  Future<void> _refreshExplore() async {
+    final feed = context.read<CustomerFeedProvider>();
+    await Future.wait([feed.fetchFeedData(), feed.fetchCampaigns()]);
+    if (mounted) _syncClaimedOffers();
+  }
+
+  void _syncClaimedOffers() {
+    final wallet = context.read<WalletProvider>();
+    final claims = [
+      ...wallet.activeCoupons,
+      ...wallet.usedCoupons,
+      ...wallet.expiredCoupons,
+    ].whereType<Map>();
+    context.read<CustomerFeedProvider>().syncClaimedStatus(
+          couponIds: claims
+              .map((item) => item['coupon_id']?.toString())
+              .whereType<String>()
+              .toSet(),
+          offerIds: claims
+              .map((item) => item['offer_id']?.toString())
+              .whereType<String>()
+              .toSet(),
+        );
   }
 
   Future<void> _fetchSupportContacts() async {
@@ -117,29 +147,38 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _exploreRefreshTimer?.cancel();
     _exploreSearchController.dispose();
     _storesSearchController.dispose();
     super.dispose();
   }
 
-  void _claimOffer(BuildContext context, dynamic offer) async {
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final feedProvider =
-        Provider.of<CustomerFeedProvider>(context, listen: false);
+  bool _showCustomerPreviewNotice() {
+    if (!context.read<AuthProvider>().isMerchantAccount) return false;
     final loc = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(loc.isArabic
+            ? 'أنت في وضع المعاينة. سجّل الدخول بحساب عميل لحجز الكوبونات واستخدامها.'
+            : 'You’re in preview mode. Sign in as a customer to claim and use coupons.'),
+      ),
+    );
+    return true;
+  }
 
-    final success = await walletProvider.claimCoupon({
-      'id': offer.id,
-      'title': offer.title,
-      'store_name': offer.storeName,
-      'store_logo_url': offer.storeLogoUrl,
-      'discount': offer.discountBadge,
-      'valid_until': offer.validUntil.toIso8601String().substring(0, 10),
-    });
-
-    if (success) {
-      feedProvider.markOfferClaimed(offer.id);
+  Future<void> _claimOffer(OfferModel offer) async {
+    if (_claimingOfferIds.contains(offer.id) || _showCustomerPreviewNotice()) {
+      return;
     }
+    setState(() => _claimingOfferIds.add(offer.id));
+    final walletProvider = context.read<WalletProvider>();
+    final loc = AppLocalizations.of(context);
+    final success = await walletProvider.claimOffer(offer);
+    if (!mounted) return;
+    setState(() => _claimingOfferIds.remove(offer.id));
+    _syncClaimedOffers();
+    if (!success) unawaited(_refreshExplore());
 
     if (context.mounted) {
       if (success) {
@@ -150,7 +189,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             action: SnackBarAction(
-              label: 'عرض QR',
+              label: loc.isArabic ? 'عرض QR' : 'Show QR',
               textColor: Colors.white,
               onPressed: () => _openQrForOffer(offer),
             ),
@@ -187,7 +226,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
     }
   }
 
-  void _openQrForOffer(dynamic offer) async {
+  Future<void> _openQrForOffer(OfferModel offer) async {
+    if (_showCustomerPreviewNotice()) return;
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final userId = auth.user?.id;
@@ -198,43 +238,36 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
       return;
     }
 
-    if (walletProvider.activeCoupons.isEmpty) {
+    var coupon = walletProvider.activeCouponForOffer(offer);
+    if (coupon == null) {
       await walletProvider.fetchWallet();
+      coupon = walletProvider.activeCouponForOffer(offer);
     }
-
-    final offerIdStr = offer.id.toString();
-    dynamic matchingCoupon;
-    for (var c in walletProvider.activeCoupons) {
-      if (c['id']?.toString() == offerIdStr ||
-          c['coupon_id']?.toString() == offerIdStr ||
-          c['title']?.toString() == offer.title) {
-        matchingCoupon = c;
-        break;
-      }
-    }
-
-    matchingCoupon ??= {
-      'id': offer.id,
-      'coupon_id': offer.id,
-      'title': offer.title,
-      'store': offer.storeName,
-      'store_name': offer.storeName,
-      'discount': offer.discountBadge,
-      'discount_badge': offer.discountBadge,
-    };
 
     if (!mounted) return;
+    if (coupon == null) {
+      final loc = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            loc.isArabic
+                ? 'هذا الكوبون غير متاح في الكوبونات النشطة.'
+                : 'This coupon is unavailable in your active coupons.',
+          ),
+        ),
+      );
+      return;
+    }
     QrCouponBottomSheet.show(
       context,
-      activeCoupons: walletProvider.activeCoupons.isNotEmpty
-          ? walletProvider.activeCoupons
-          : [matchingCoupon],
+      activeCoupons: walletProvider.activeCoupons,
       userId: userId.toString(),
-      initialCoupon: matchingCoupon,
+      initialCoupon: coupon,
     );
   }
 
   void _openQrModalSheet({dynamic initialCoupon}) {
+    if (_showCustomerPreviewNotice()) return;
     // Show choice: scan merchant QR or view wallet passes
     showModalBottomSheet(
       context: context,
@@ -288,15 +321,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 color: AppColors.primaryAmber,
                 onTap: () {
                   Navigator.pop(ctx);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CustomerScanMerchantScreen(
-                        onExploreOffers: () =>
-                            setState(() => _currentIndex = 0),
-                      ),
-                    ),
-                  );
+                  unawaited(_openCustomerScanner());
                 },
               ),
               const SizedBox(height: 12),
@@ -351,6 +376,45 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCustomerScanner() async {
+    final wallet = context.read<WalletProvider>();
+    await wallet.fetchWallet();
+    if (!mounted) return;
+    if (wallet.activeCoupons.isEmpty) {
+      final loc = AppLocalizations.of(context);
+      final fetchFailed = wallet.errorMessage != null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            fetchFailed
+                ? (loc.isArabic
+                    ? 'تعذّر تحميل كوبونات المحفظة. حاول مرة أخرى.'
+                    : 'Could not load wallet coupons. Try again.')
+                : (loc.isArabic
+                    ? 'لا توجد كوبونات نشطة. احجز عرضاً من صفحة استكشف.'
+                    : 'You have no active coupons. Claim a deal in Explore.'),
+          ),
+        ),
+      );
+      if (!fetchFailed && _currentIndex != 0) {
+        setState(() => _currentIndex = 0);
+        unawaited(_refreshExplore());
+      }
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerScanMerchantScreen(
+          onExploreOffers: () {
+            setState(() => _currentIndex = 0);
+            unawaited(_refreshExplore());
+          },
         ),
       ),
     );
@@ -1149,6 +1213,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
               setState(() {
                 _currentIndex = index;
               });
+              if (index == 0) unawaited(_refreshExplore());
+              if (index == 3 && !context.read<AuthProvider>().isMerchantAccount) {
+                unawaited(context.read<WalletProvider>().fetchWallet());
+              }
             }
           },
           onQrTap: () => _openQrModalSheet(),
@@ -1206,7 +1274,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 .compareTo(_extractDiscountNum(a.discountBadge)));
         final spotlightDeals = hotDeals.take(5).toList();
 
-        final campaigns = feedProvider.campaigns.where((c) {
+        final campaigns = feedProvider.filteredCampaigns.where((c) {
           if (_exploreSearchQuery.isEmpty) return true;
           final q = _exploreSearchQuery.toLowerCase();
           return c.title.toLowerCase().contains(q) ||
@@ -1215,9 +1283,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
         return RefreshIndicator(
           onRefresh: () async {
-            await feedProvider.fetchFeedData();
-            await feedProvider.fetchCampaigns();
-            await feedProvider.fetchStores();
+            await Future.wait([_refreshExplore(), feedProvider.fetchStores()]);
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -1304,6 +1370,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
                     // 2. Waffarha Visual Category Icon Bar
                     CategoryFilterPills(
+                      categories: feedProvider.availableCategories,
                       selectedCategory: feedProvider.selectedCategory,
                       onCategorySelected: (cat) =>
                           feedProvider.selectCategory(cat),
@@ -1313,7 +1380,17 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     // 3. Hero Promo Banner
                     HeroPromoBanner(
                       onQrPassTap: () => _openQrModalSheet(),
-                      campaigns: campaigns,
+                      onCampaignTap: (campaign) =>
+                          _showCampaignCouponsModal(context, campaign),
+                      campaigns: campaigns.take(5).toList(),
+                      featuredOffers: spotlightDeals,
+                      onOfferTap: (offer) => OfferDetailBottomSheet.show(
+                        context,
+                        offer: offer,
+                        onClaim: () => _claimOffer(offer),
+                        onShowQr: () => _openQrForOffer(offer),
+                      ),
+                      autoplay: _currentIndex == 0,
                     ),
                     const SizedBox(height: 16),
 
@@ -1339,8 +1416,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                               width: 245,
                               child: OfferCard(
                                 offer: deal,
+                                isClaiming: _claimingOfferIds.contains(deal.id),
                                 compact: true,
-                                onClaim: () => _claimOffer(context, deal),
+                                onClaim: () => _claimOffer(deal),
                                 onShowQr: () => _openQrForOffer(deal),
                               ),
                             );
@@ -1435,7 +1513,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     const SizedBox(height: 14),
 
                     // 7. Offers List or Responsive 2-Column Grid
-                    feedProvider.isLoading
+                    feedProvider.isLoading && feedProvider.offers.isEmpty
                         ? const Center(
                             child: Padding(
                               padding: EdgeInsets.all(40),
@@ -1448,7 +1526,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 child: Container(
                                   padding: const EdgeInsets.all(24),
                                   child: Text(
-                                    loc.tr('no_active_offers'),
+                                    feedProvider.errorMessage != null
+                                        ? (loc.isArabic
+                                            ? 'تعذّر تحميل العروض. اسحب للتحديث.'
+                                            : 'Could not load offers. Pull to refresh.')
+                                        : loc.tr('no_active_offers'),
                                     style: const TextStyle(
                                         color: AppColors.darkTextSecondary,
                                         fontSize: 13),
@@ -1482,9 +1564,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                           final offer = offers[index];
                                           return OfferCard(
                                             offer: offer,
+                                            isClaiming:
+                                                _claimingOfferIds.contains(
+                                              offer.id,
+                                            ),
                                             compact: true,
-                                            onClaim: () =>
-                                                _claimOffer(context, offer),
+                                            onClaim: () => _claimOffer(offer),
                                             onShowQr: () =>
                                                 _openQrForOffer(offer),
                                           );
@@ -1500,8 +1585,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                         final offer = offers[index];
                                         return OfferCard(
                                           offer: offer,
-                                          onClaim: () =>
-                                              _claimOffer(context, offer),
+                                          isClaiming:
+                                              _claimingOfferIds.contains(
+                                            offer.id,
+                                          ),
+                                          onClaim: () => _claimOffer(offer),
                                           onShowQr: () =>
                                               _openQrForOffer(offer),
                                         );
@@ -2710,9 +2798,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         return Consumer<CustomerFeedProvider>(
           builder: (context, feedProvider, _) {
             final offers = feedProvider.offers
-                .where((o) =>
-                    o.campaignId == campaign.id ||
-                    o.storeName == campaign.storeName)
+                .where(
+                  (o) =>
+                      o.campaignId == campaign.id ||
+                      (o.couponId != null && o.couponId == campaign.couponId),
+                )
                 .toList();
 
             return Container(
@@ -2765,8 +2855,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: OfferCard(
                                   offer: offer,
+                                  isClaiming: _claimingOfferIds.contains(
+                                    offer.id,
+                                  ),
                                   onClaim: () {
-                                    _claimOffer(context, offer);
+                                    _claimOffer(offer);
                                     Navigator.pop(ctx);
                                   },
                                   onShowQr: () {
@@ -2801,11 +2894,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         return Consumer<CustomerFeedProvider>(
           builder: (context, feedProvider, _) {
             final storeOffers = feedProvider.offers
-                .where((o) =>
-                    (storeName.isNotEmpty &&
-                        o.storeName.toLowerCase() == storeName.toLowerCase()) ||
-                    (storeId != null &&
-                        (o.id == storeId || o.campaignId == storeId)))
+                .where(
+                  (o) => storeId != null && o.storeId != null
+                      ? o.storeId == storeId
+                      : storeName.isNotEmpty &&
+                          o.storeName.toLowerCase() == storeName.toLowerCase(),
+                )
                 .toList();
 
             return Container(
@@ -2892,8 +2986,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: OfferCard(
                                   offer: offer,
+                                  isClaiming: _claimingOfferIds.contains(
+                                    offer.id,
+                                  ),
                                   onClaim: () {
-                                    _claimOffer(context, offer);
+                                    _claimOffer(offer);
                                     Navigator.pop(ctx);
                                   },
                                   onShowQr: () {

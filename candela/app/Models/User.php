@@ -80,6 +80,7 @@ class User extends Authenticatable implements FilamentUser
         });
     }
 
+    /** @return BelongsTo<Store, $this> */
     public function store(): BelongsTo
     {
         return $this->belongsTo(Store::class);

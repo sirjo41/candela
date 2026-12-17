@@ -6,37 +6,43 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\Api\V1\Offer\CreateOfferRequest;
 use App\Http\Requests\Api\V1\Offer\FilterOfferRequest;
 use App\Http\Resources\Api\V1\OfferResource;
-use App\Models\Coupon;
 use App\Models\Offer;
 use App\Models\Store;
-use Exception;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
+use Throwable;
 
 class OfferController extends Controller
 {
-    /**
-     * GET /api/v1/offers
-     * Filterable list of active promotional offers by category, min_discount, and location proximity.
-     */
     public function index(FilterOfferRequest $request): JsonResponse
     {
-        $category = $request->query('category');
-        $minDiscount = $request->query('min_discount') ?? $request->query('discount_percentage');
-        $latitude = $request->query('latitude') ? (float) $request->query('latitude') : null;
-        $longitude = $request->query('longitude') ? (float) $request->query('longitude') : null;
-        $radiusKm = $request->query('radius') ? (float) $request->query('radius') : 10.0;
+        $user = $request->user('sanctum') ?? $request->user();
 
-        $query = Offer::with('store')
-            ->byCategory($category)
-            ->minDiscount($minDiscount ? (float) $minDiscount : null)
-            ->withinDistance($latitude, $longitude, $radiusKm);
-
-        if (! $request->boolean('include_inactive')) {
-            $query->where('is_active', true)->where('valid_until', '>', now());
+        // Older clients request the merchant's offers through this flag.
+        if ($request->boolean('include_inactive') && $user?->isMerchant()) {
+            return $this->merchantOffers($request);
         }
 
-        $offers = $query->orderBy('created_at', 'desc')->get();
+        $minDiscount = $request->query('min_discount') ?? $request->query('discount_percentage');
+        $latitude = $request->query('latitude');
+        $longitude = $request->query('longitude');
+
+        $offers = Offer::query()
+            ->with(['store', 'primaryCoupon'])
+            ->discoverable()
+            ->byCategory($request->query('category'))
+            ->minDiscount($minDiscount !== null ? (float) $minDiscount : null)
+            ->withinDistance(
+                $latitude !== null ? (float) $latitude : null,
+                $longitude !== null ? (float) $longitude : null,
+                (float) $request->query('radius', 10),
+            )
+            ->latest()
+            ->get();
 
         return response()->json([
             'success' => true,
@@ -45,227 +51,219 @@ class OfferController extends Controller
         ]);
     }
 
-    /**
-     * GET /api/v1/offers/{id}
-     * Find single offer by ID with strict Eloquent lookup and 404 response.
-     */
+    public function merchantOffers(Request $request): JsonResponse
+    {
+        $user = $request->user('sanctum') ?? $request->user();
+        $offers = Offer::query()
+            ->with(['store', 'primaryCoupon'])
+            ->where('store_id', $user?->store_id)
+            ->latest()
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'count' => $offers->count(),
+            'data' => OfferResource::collection($offers),
+        ]);
+    }
+
     public function show(int $id): JsonResponse
     {
-        $offer = Offer::with('store')->active()->find($id);
+        $offer = Offer::with(['store', 'primaryCoupon'])->discoverable()->findOrFail($id);
 
-        if (! $offer) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Resource not found',
-                'error_code' => 'RESOURCE_NOT_FOUND',
-            ], 404);
+        return response()->json(['success' => true, 'data' => new OfferResource($offer)]);
+    }
+
+    public function create(CreateOfferRequest $request): JsonResponse
+    {
+        $data = $request->validated();
+        $uploadPath = null;
+
+        try {
+            $result = DB::transaction(function () use ($request, $data, &$uploadPath) {
+                $store = Store::query()->where('is_active', true)->lockForUpdate()->findOrFail($request->user()->store_id);
+                $wallet = $store->getOrCreateWallet();
+                $wallet = $store->wallet()->lockForUpdate()->findOrFail($wallet->id);
+                $creationFee = $store->offerCreationFee();
+                $redemptionFee = (float) ($store->redemption_fee_rate ?? 5);
+
+                if (! $store->canPublishOffer($wallet)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Merchant wallet cannot cover the offer creation fee.',
+                        'error_code' => 'INSUFFICIENT_FEE_BALANCE',
+                        'required_amount' => $creationFee,
+                        'current_balance' => (float) $wallet->balance,
+                    ], 402);
+                }
+
+                $uploadPath = $request->file('image')?->store('offers', 'public');
+                if ($request->hasFile('image') && ! $uploadPath) {
+                    abort(500, 'Unable to store the offer image.');
+                }
+
+                $offer = $store->offers()->create(array_merge(
+                    Arr::only($data, ['title', 'description', 'terms', 'category', 'original_price', 'discount_rate', 'valid_until']),
+                    [
+                        'final_price' => $this->finalPrice($data['original_price'] ?? null, $data['discount_rate'] ?? null),
+                        'creation_fee' => $creationFee,
+                        'redemption_fee' => $redemptionFee,
+                        'discount_badge' => $data['discount_badge'] ?? $this->discountBadge($data['discount_rate'] ?? null),
+                        'banner_image' => $uploadPath ?? ($data['banner_image'] ?? null),
+                        'branch_location' => $data['branch_location'] ?? $store->address,
+                        'latitude' => $data['latitude'] ?? $store->latitude,
+                        'longitude' => $data['longitude'] ?? $store->longitude,
+                        'is_active' => true,
+                    ],
+                ));
+
+                $offer->coupons()->create([
+                    'store_id' => $store->id,
+                    'campaign_id' => $data['campaign_id'] ?? null,
+                    'title' => $offer->title,
+                    'code' => 'CPN-'.$offer->id.'-'.Str::upper(Str::random(8)),
+                    'discount_type' => $this->discountType($data['discount_type'] ?? 'percentage'),
+                    'discount_value' => $data['discount_value'] ?? $offer->discount_rate ?? 0,
+                    'redemption_fee' => $redemptionFee,
+                    'expires_at' => $offer->valid_until,
+                    'is_active' => true,
+                ]);
+
+                if ($creationFee > 0) {
+                    $wallet->deduct($creationFee, 'offer_creation_fee', $offer->id, Offer::class, "Offer creation fee for '{$offer->title}'");
+                }
+
+                $store->update(['balance' => $wallet->balance]);
+
+                return $offer;
+            });
+        } catch (Throwable $exception) {
+            if ($uploadPath) {
+                Storage::disk('public')->delete($uploadPath);
+            }
+
+            throw $exception;
+        }
+
+        if ($result instanceof JsonResponse) {
+            return $result;
         }
 
         return response()->json([
             'success' => true,
-            'data' => new OfferResource($offer),
-        ]);
+            'message' => 'Offer created successfully.',
+            'data' => new OfferResource($result->load(['store', 'primaryCoupon'])),
+        ], 201);
     }
 
-    /**
-     * POST /api/v1/merchant/offers/create
-     * Creates a new offer and coupon in MySQL and automatically deducts the Creation Fee from merchant's wallet.
-     */
-    public function create(CreateOfferRequest $request): JsonResponse
+    public function update(CreateOfferRequest $request, int $id): JsonResponse
     {
-        $user = $request->user();
-        $store = $user->store ?? Store::find($user->store_id);
-
-        if (! $store) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Resource not found',
-                'error_code' => 'RESOURCE_NOT_FOUND',
-            ], 404);
-        }
-
-        $creationFee = (float) ($request->creation_fee ?? $store->creation_fee_rate ?? 50.00);
-        $redemptionFee = (float) ($request->redemption_fee ?? $store->redemption_fee_rate ?? 5.00);
+        $data = $request->validated();
+        $uploadPath = null;
+        $previousBanner = null;
 
         try {
-            $offer = DB::transaction(function () use ($request, $store, $creationFee, $redemptionFee) {
-                // Fetch & lock Merchant Wallet
-                $wallet = $store->getOrCreateWallet();
+            $offer = DB::transaction(function () use ($request, $id, $data, &$uploadPath, &$previousBanner) {
+                $offer = Offer::query()
+                    ->where('store_id', $request->user()->store_id)
+                    ->lockForUpdate()
+                    ->findOrFail($id);
 
-                // Check sufficient balance for Creation Fee
-                if ((float) $wallet->balance < $creationFee) {
-                    throw new Exception('INSUFFICIENT_FEE_BALANCE');
+                $uploadPath = $request->file('image')?->store('offers', 'public');
+                if ($request->hasFile('image') && ! $uploadPath) {
+                    abort(500, 'Unable to store the offer image.');
                 }
 
-                // Dynamic discount & final price calculation in D.L
-                $originalPrice = $request->filled('original_price') ? (float) $request->original_price : null;
-                $discountRate = $request->filled('discount_rate') ? (float) $request->discount_rate : null;
-                $finalPrice = ($originalPrice !== null && $discountRate !== null)
-                    ? Offer::calculateFinalPrice($originalPrice, $discountRate)
-                    : null;
+                $previousBanner = $offer->banner_image;
+                $offer->fill(Arr::only($data, [
+                    'title', 'description', 'terms', 'category', 'discount_badge', 'banner_image', 'branch_location',
+                    'latitude', 'longitude', 'original_price', 'discount_rate', 'valid_until', 'is_active',
+                ]));
 
-                $badge = $request->discount_badge;
-                if (empty($badge)) {
-                    $badge = $discountRate !== null ? ('-' . (int) $discountRate . '%') : 'عرض خاص';
+                if ($uploadPath) {
+                    $offer->banner_image = $uploadPath;
                 }
 
-                // Create Offer record in MySQL
-                $createdOffer = Offer::create([
-                    'store_id' => $store->id,
-                    'title' => $request->title,
-                    'description' => $request->description,
-                    'category' => $request->category,
-                    'original_price' => $originalPrice,
-                    'discount_rate' => $discountRate,
-                    'final_price' => $finalPrice,
-                    'creation_fee' => $creationFee,
-                    'redemption_fee' => $redemptionFee,
-                    'discount_badge' => $badge,
-                    'banner_image' => $request->banner_image,
-                    'branch_location' => $request->branch_location ?? $store->address ?? 'Downtown Branch',
-                    'latitude' => $request->latitude ?? $store->latitude,
-                    'longitude' => $request->longitude ?? $store->longitude,
-                    'valid_until' => $request->valid_until ?? now()->addDays(30),
-                    'is_active' => true,
-                ]);
+                if (array_key_exists('original_price', $data) || array_key_exists('discount_rate', $data)) {
+                    $offer->final_price = $this->finalPrice($offer->original_price, $offer->discount_rate);
+                }
 
-                // Create corresponding Coupon record in MySQL
-                $rawDiscountType = strtolower($request->discount_type ?? 'percentage');
-                $couponDiscountType = ($rawDiscountType === 'fixed' || $rawDiscountType === 'fixed_amount') ? 'fixed_amount' : 'percentage';
+                if (! array_key_exists('discount_badge', $data) && array_key_exists('discount_rate', $data)) {
+                    $offer->discount_badge = $this->discountBadge($offer->discount_rate);
+                }
 
-                Coupon::create([
-                    'store_id' => $store->id,
-                    'offer_id' => $createdOffer->id,
-                    'campaign_id' => $request->filled('campaign_id') ? (int) $request->campaign_id : null,
-                    'title' => $createdOffer->title,
-                    'code' => 'CPN-' . $createdOffer->id . '-' . strtoupper(substr(md5(uniqid()), 0, 4)),
-                    'discount_type' => $couponDiscountType,
-                    'discount_value' => $request->discount_value ?? $discountRate ?? 20.00,
-                    'redemption_fee' => $redemptionFee,
-                    'expires_at' => $request->valid_until ?? now()->addDays(30),
-                    'is_active' => true,
-                ]);
+                $offer->save();
 
-                // Atomically deduct Creation Fee from Merchant Wallet
-                $wallet->deduct(
-                    $creationFee,
-                    'offer_creation_fee',
-                    $createdOffer->id,
-                    Offer::class,
-                    "Offer creation fee for '{$createdOffer->title}'"
-                );
+                $changes = [
+                    'title' => $offer->title,
+                    'expires_at' => $offer->valid_until,
+                    'is_active' => $offer->is_active,
+                ];
 
-                // Update store balance column for sync
-                $store->balance = $wallet->balance;
-                $store->save();
+                if (isset($data['discount_type'])) {
+                    $changes['discount_type'] = $this->discountType($data['discount_type']);
+                }
 
-                return $createdOffer;
+                if (isset($data['discount_value'])) {
+                    $changes['discount_value'] = $data['discount_value'];
+                } elseif (isset($data['discount_rate'])) {
+                    $offer->coupons()->where('discount_type', 'percentage')->update(['discount_value' => $data['discount_rate']]);
+                }
+
+                $offer->coupons()->update($changes);
+
+                return $offer;
             });
-
-            return response()->json([
-                'success' => true,
-                'message' => 'Offer created successfully. Creation fee deducted from merchant wallet.',
-                'data' => new OfferResource($offer->load('store')),
-            ], 201);
-
-        } catch (Exception $e) {
-            if ($e->getMessage() === 'INSUFFICIENT_FEE_BALANCE') {
-                return response()->json([
-                    'success' => false,
-                    'message' => "Merchant wallet balance is insufficient for offer creation fee of {$creationFee} D.L.",
-                    'error_code' => 'INSUFFICIENT_FEE_BALANCE',
-                    'required_amount' => $creationFee,
-                    'current_balance' => (float) ($store->wallet->balance ?? $store->balance ?? 0.00),
-                ], 402);
+        } catch (Throwable $exception) {
+            if ($uploadPath) {
+                Storage::disk('public')->delete($uploadPath);
             }
 
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-                'error_code' => 'OFFER_CREATION_FAILED',
-            ], 500);
-        }
-    }
-
-    /**
-     * POST /api/v1/merchant/offers/{id}/update
-     * Updates existing offer and syncs changes to MySQL coupons and campaigns.
-     */
-    public function update(Request $request, int $id): JsonResponse
-    {
-        $offer = Offer::find($id);
-
-        if (! $offer) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Offer not found.',
-                'error_code' => 'RESOURCE_NOT_FOUND',
-            ], 404);
+            throw $exception;
         }
 
-        if ($request->filled('title')) {
-            $offer->title = $request->title;
-        }
-        if ($request->filled('description')) {
-            $offer->description = $request->description;
-        }
-        if ($request->filled('category')) {
-            $offer->category = $request->category;
-        }
-        if ($request->filled('discount_badge')) {
-            $offer->discount_badge = $request->discount_badge;
-        }
-        if ($request->filled('original_price')) {
-            $offer->original_price = (float) $request->original_price;
-        }
-        if ($request->filled('discount_rate')) {
-            $offer->discount_rate = (float) $request->discount_rate;
-        }
-        if ($request->filled('final_price')) {
-            $offer->final_price = (float) $request->final_price;
-        }
-        if ($request->filled('valid_until')) {
-            $offer->valid_until = $request->valid_until;
-        }
-        if ($request->has('is_active')) {
-            $offer->is_active = $request->boolean('is_active');
-        }
-
-        $offer->save();
-
-        // Sync with linked Coupon
-        $coupon = Coupon::where('offer_id', $offer->id)->first();
-        if ($coupon) {
-            if ($request->filled('title')) $coupon->title = $offer->title;
-            if ($request->filled('valid_until')) $coupon->expires_at = $offer->valid_until;
-            if ($request->filled('discount_value')) $coupon->discount_value = (float) $request->discount_value;
-            if ($request->has('is_active')) $coupon->is_active = $offer->is_active;
-            $coupon->save();
+        if ($previousBanner !== $offer->banner_image && preg_match('#^offers/[a-zA-Z0-9]+\.(jpe?g|png|webp)$#i', $previousBanner ?? '')) {
+            Storage::disk('public')->delete($previousBanner);
         }
 
         return response()->json([
             'success' => true,
             'message' => 'Offer updated successfully.',
-            'data' => new OfferResource($offer->load('store')),
+            'data' => new OfferResource($offer->load(['store', 'primaryCoupon'])),
         ]);
     }
 
-    /**
-     * DELETE /api/v1/merchant/offers/{id}
-     * Deletes an offer and its associated coupons from MySQL database.
-     */
-    public function destroy(int $id): JsonResponse
+    public function destroy(Request $request, int $id): JsonResponse
     {
-        $offer = Offer::find($id);
+        DB::transaction(function () use ($request, $id) {
+            $offer = Offer::withTrashed()
+                ->where('store_id', $request->user()->store_id)
+                ->lockForUpdate()
+                ->findOrFail($id);
 
-        if ($offer) {
-            Coupon::where('offer_id', $offer->id)->delete();
-            $offer->delete();
-        }
+            if (! $offer->trashed()) {
+                $offer->coupons()->update(['is_active' => false]);
+                $offer->delete();
+            }
+        });
 
-        return response()->json([
-            'success' => true,
-            'message' => 'Offer deleted successfully from database.',
-        ]);
+        return response()->json(['success' => true, 'message' => 'Offer deleted successfully.']);
+    }
+
+    private function finalPrice(int|float|string|null $originalPrice, int|float|string|null $discountRate): ?float
+    {
+        return $originalPrice !== null && $discountRate !== null
+            ? Offer::calculateFinalPrice((float) $originalPrice, (float) $discountRate)
+            : null;
+    }
+
+    private function discountBadge(int|float|string|null $discountRate): string
+    {
+        return $discountRate === null ? 'عرض خاص' : '-'.(float) $discountRate.'%';
+    }
+
+    private function discountType(string $type): string
+    {
+        return in_array($type, ['fixed', 'fixed_amount'], true) ? 'fixed_amount' : 'percentage';
     }
 }

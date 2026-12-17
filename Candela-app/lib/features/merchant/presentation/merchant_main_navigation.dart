@@ -13,6 +13,7 @@ import 'manage_offers_screen.dart';
 import 'launch_offer_screen.dart';
 import 'merchant_store_qr_screen.dart';
 import 'merchant_history_screen.dart';
+import 'merchant_subscription_screen.dart';
 import '../../notifications/providers/notification_provider.dart';
 
 /// Main Navigation Scaffold for Merchant / Store Owner App
@@ -26,11 +27,14 @@ class MerchantMainNavigation extends StatefulWidget {
 
 class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
   int _currentIndex = 0;
+  int _activeOffersRequest = 0;
+  bool _openingLaunch = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final merchantProvider =
           Provider.of<MerchantProvider>(context, listen: false);
       merchantProvider.fetchDashboardMetrics();
@@ -44,11 +48,42 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
     });
   }
 
-  void _openLaunchOfferScreen() {
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (_) => const LaunchOfferScreen()),
+  void _openActiveOffers() {
+    setState(() {
+      _currentIndex = 1;
+      _activeOffersRequest++;
+    });
+  }
+
+  void _openSubscription() {
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const MerchantSubscriptionScreen()),
     );
+  }
+
+  Future<void> _openLaunchOfferScreen() async {
+    if (_openingLaunch) return;
+    _openingLaunch = true;
+    try {
+      final merchant = context.read<MerchantProvider>();
+      final refreshed = await merchant.fetchDashboardMetrics();
+      if (!mounted) return;
+      if (!refreshed) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر التحقق من رصيد المحفظة. حاول مرة أخرى.')),
+        );
+        return;
+      }
+      if (merchant.canPublishOffer != true) {
+        _openSubscription();
+        return;
+      }
+      await Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => const LaunchOfferScreen()),
+      );
+    } finally {
+      _openingLaunch = false;
+    }
   }
 
   @override
@@ -74,14 +109,10 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
           elevation: 0,
           title: Row(
             children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryAmber,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: const Icon(Icons.storefront_rounded,
-                    color: AppColors.darkBackground, size: 20),
+              IconButton(
+                icon: const Icon(Icons.storefront_rounded, color: AppColors.primaryAmber),
+                tooltip: 'إعدادات المتجر',
+                onPressed: () => _navigateToTab(4),
               ),
               const SizedBox(width: 10),
               const Text(
@@ -160,11 +191,14 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
             MerchantDashboardScreen(
               onNavigateTab: _navigateToTab,
               onLaunchOffer: _openLaunchOfferScreen,
+              onActiveOffers: _openActiveOffers,
+              onWallet: _openSubscription,
             ),
 
             // 1. Manage Offers & Analytics
             ManageOffersScreen(
               onCreateNewOffer: _openLaunchOfferScreen,
+              activeOffersRequest: _activeOffersRequest,
             ),
 
             // 2. Merchant Store QR Code (displayed at checkout for customers to scan)

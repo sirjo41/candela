@@ -1,21 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/offer_model.dart';
+import '../../providers/customer_feed_provider.dart';
 
 /// Waffarha-inspired Deal Details Modal Bottom Sheet.
 /// Shows full deal cover, discount ribbon, price & savings breakdown,
 /// branch info, 3-step redemption guide, and instant Claim / Show QR CTA.
-class OfferDetailBottomSheet extends StatelessWidget {
+class OfferDetailBottomSheet extends StatefulWidget {
   final OfferModel offer;
   final VoidCallback onClaim;
   final VoidCallback onShowQr;
+  final bool isUnavailable;
 
   const OfferDetailBottomSheet({
     super.key,
     required this.offer,
     required this.onClaim,
     required this.onShowQr,
+    this.isUnavailable = false,
   });
 
   static void show(
@@ -24,16 +29,48 @@ class OfferDetailBottomSheet extends StatelessWidget {
     required VoidCallback onClaim,
     required VoidCallback onShowQr,
   }) {
+    final feed = context.read<CustomerFeedProvider?>();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => OfferDetailBottomSheet(
-        offer: offer,
-        onClaim: onClaim,
-        onShowQr: onShowQr,
-      ),
+      builder: (_) {
+        if (feed == null) {
+          return OfferDetailBottomSheet(
+            offer: offer,
+            onClaim: onClaim,
+            onShowQr: onShowQr,
+          );
+        }
+        return ListenableBuilder(
+          listenable: feed,
+          builder: (_, __) {
+            final current = feed.activeOffer(offer.id);
+            return OfferDetailBottomSheet(
+              offer: current ?? offer,
+              isUnavailable: current == null,
+              onClaim: onClaim,
+              onShowQr: onShowQr,
+            );
+          },
+        );
+      },
     );
+  }
+
+  @override
+  State<OfferDetailBottomSheet> createState() => _OfferDetailBottomSheetState();
+}
+
+class _OfferDetailBottomSheetState extends State<OfferDetailBottomSheet>
+    with SingleTickerProviderStateMixin {
+  late final _tabController = TabController(length: 3, vsync: this);
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   List<Color> _coverGradient(String cat) {
@@ -59,8 +96,10 @@ class OfferDetailBottomSheet extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final offer = widget.offer;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isExpired = offer.remainingTime == Duration.zero;
+    final isUnavailable = widget.isUnavailable || !offer.isActive;
     final bgColor = isDark ? AppColors.darkSlateCard : Colors.white;
     final textPrimary = isDark ? Colors.white : AppColors.darkSlate;
     final textSecondary =
@@ -93,7 +132,8 @@ class OfferDetailBottomSheet extends StatelessWidget {
                       borderRadius:
                           const BorderRadius.vertical(top: Radius.circular(28)),
                       child: SizedBox(
-                        height: 190,
+                        height: (MediaQuery.sizeOf(context).height * 0.24)
+                            .clamp(75.0, 190.0),
                         width: double.infinity,
                         child: offer.bannerImageUrl != null &&
                                 offer.bannerImageUrl!.isNotEmpty
@@ -241,6 +281,9 @@ class OfferDetailBottomSheet extends StatelessWidget {
                           ),
                           if (offer.category.isNotEmpty)
                             Container(
+                              constraints: const BoxConstraints(
+                                maxWidth: 105,
+                              ),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 10, vertical: 4),
                               decoration: BoxDecoration(
@@ -249,6 +292,8 @@ class OfferDetailBottomSheet extends StatelessWidget {
                               ),
                               child: Text(
                                 offer.category,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontSize: 11,
@@ -262,190 +307,221 @@ class OfferDetailBottomSheet extends StatelessWidget {
                   ],
                 ),
 
-                // Scrollable Body
+                TabBar(
+                  controller: _tabController,
+                  labelColor:
+                      isDark ? AppColors.primaryAmber : AppColors.darkSlate,
+                  unselectedLabelColor: textSecondary,
+                  indicatorColor: AppColors.primaryAmber,
+                  onTap: (index) {
+                    setState(() {});
+                    if (scrollController.hasClients) scrollController.jumpTo(0);
+                  },
+                  tabs: [
+                    Tab(text: loc.isArabic ? 'التفاصيل' : 'Details'),
+                    Tab(text: loc.isArabic ? 'الشروط' : 'Terms'),
+                    Tab(text: loc.isArabic ? 'معلومات المتجر' : 'Store'),
+                  ],
+                ),
                 Expanded(
                   child: ListView(
                     controller: scrollController,
                     padding: const EdgeInsets.all(20),
                     children: [
-                      // Deal Title
-                      Text(
-                        offer.title,
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          color: textPrimary,
-                          height: 1.3,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-
-                      // Description
-                      if (offer.description.isNotEmpty)
+                      if (_tabController.index == 1)
+                        ..._buildTerms(context, offer, textPrimary)
+                      else if (_tabController.index == 2)
+                        ..._buildStore(context, offer, textPrimary)
+                      else ...[
+                        // Deal Title
                         Text(
-                          offer.description,
+                          offer.title,
                           style: TextStyle(
-                            fontSize: 14,
-                            color: textSecondary,
-                            height: 1.6,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: textPrimary,
+                            height: 1.3,
                           ),
                         ),
-                      const SizedBox(height: 18),
+                        const SizedBox(height: 10),
 
-                      // Waffarha Price Comparison & Savings Box
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: cardSurface,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.darkSlateBorder
-                                : AppColors.borderGrey,
+                        // Description
+                        if (offer.description.isNotEmpty)
+                          Text(
+                            offer.description,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: textSecondary,
+                              height: 1.6,
+                            ),
                           ),
-                        ),
-                        child: offer.hasPrice
-                            ? Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        loc.isArabic
-                                            ? 'السعر بعد الخصم'
-                                            : 'Deal Price',
-                                        style: TextStyle(
-                                            fontSize: 12, color: textSecondary),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Row(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.baseline,
-                                        textBaseline: TextBaseline.alphabetic,
-                                        children: [
-                                          Text(
-                                            '${offer.finalPrice.toStringAsFixed(0)} د.ل',
-                                            style: const TextStyle(
-                                              fontSize: 24,
-                                              fontWeight: FontWeight.w900,
-                                              color: AppColors.successGreen,
-                                            ),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(
-                                            '${offer.originalPrice!.toStringAsFixed(0)} د.ل',
-                                            style: TextStyle(
-                                              fontSize: 14,
-                                              color: textSecondary,
-                                              decoration:
-                                                  TextDecoration.lineThrough,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ],
-                                  ),
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 12, vertical: 8),
-                                    decoration: BoxDecoration(
-                                      color: AppColors.successGreen
-                                          .withValues(alpha: 0.14),
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                    child: Column(
-                                      children: [
-                                        Text(
-                                          loc.isArabic ? 'توفر' : 'You Save',
-                                          style: const TextStyle(
-                                            fontSize: 11,
-                                            color: AppColors.successGreen,
-                                            fontWeight: FontWeight.bold,
-                                          ),
-                                        ),
-                                        Text(
-                                          '${offer.savingsAmount.toStringAsFixed(0)} د.ل',
-                                          style: const TextStyle(
-                                            fontSize: 15,
-                                            fontWeight: FontWeight.w900,
-                                            color: AppColors.successGreen,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : Row(
-                                children: [
-                                  const Icon(Icons.local_offer_rounded,
-                                      color: AppColors.primaryAmber, size: 24),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Column(
+                        const SizedBox(height: 18),
+
+                        // Waffarha Price Comparison & Savings Box
+                        Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: cardSurface,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(
+                              color: isDark
+                                  ? AppColors.darkSlateBorder
+                                  : AppColors.borderGrey,
+                            ),
+                          ),
+                          child: offer.hasPrice
+                              ? Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Column(
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
                                         Text(
-                                          offer.discountBadge,
+                                          loc.isArabic
+                                              ? 'السعر بعد الخصم'
+                                              : 'Deal Price',
                                           style: TextStyle(
-                                            fontSize: 16,
-                                            fontWeight: FontWeight.w900,
-                                            color: textPrimary,
+                                            fontSize: 12,
+                                            color: textSecondary,
                                           ),
                                         ),
-                                        Text(
-                                          loc.isArabic
-                                              ? 'حجز مجاني للكوبون — ادفع في المتجر بعد الخصم'
-                                              : 'Free coupon reservation — pay discounted price in store',
-                                          style: TextStyle(
-                                              fontSize: 12,
-                                              color: textSecondary),
+                                        const SizedBox(height: 2),
+                                        Row(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.baseline,
+                                          textBaseline: TextBaseline.alphabetic,
+                                          children: [
+                                            Text(
+                                              '${offer.finalPrice.toStringAsFixed(0)} د.ل',
+                                              style: const TextStyle(
+                                                fontSize: 24,
+                                                fontWeight: FontWeight.w900,
+                                                color: AppColors.successGreen,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              '${offer.originalPrice!.toStringAsFixed(0)} د.ل',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                color: textSecondary,
+                                                decoration:
+                                                    TextDecoration.lineThrough,
+                                              ),
+                                            ),
+                                          ],
                                         ),
                                       ],
                                     ),
-                                  ),
-                                ],
-                              ),
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Waffarha 3-Step "How to Use" Guide
-                      Text(
-                        loc.isArabic
-                            ? 'كيف تستفيد من العرض؟'
-                            : 'How to use this deal',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: textPrimary,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 8,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.successGreen
+                                            .withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(
+                                          12,
+                                        ),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Text(
+                                            loc.isArabic ? 'توفر' : 'You Save',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              color: AppColors.successGreen,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                          Text(
+                                            '${offer.savingsAmount.toStringAsFixed(0)} د.ل',
+                                            style: const TextStyle(
+                                              fontSize: 15,
+                                              fontWeight: FontWeight.w900,
+                                              color: AppColors.successGreen,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                )
+                              : Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.local_offer_rounded,
+                                      color: AppColors.primaryAmber,
+                                      size: 24,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            offer.discountBadge,
+                                            style: TextStyle(
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.w900,
+                                              color: textPrimary,
+                                            ),
+                                          ),
+                                          Text(
+                                            loc.isArabic
+                                                ? 'حجز مجاني للكوبون — ادفع في المتجر بعد الخصم'
+                                                : 'Free coupon reservation — pay discounted price in store',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: textSecondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      _buildStep(
-                        num: '1',
-                        title: loc.isArabic
-                            ? 'احجز الكوبون مجاناً وأضفه لمحفظتك'
-                            : 'Claim the coupon for free into your wallet',
-                        textPrimary: textPrimary,
-                      ),
-                      _buildStep(
-                        num: '2',
-                        title: loc.isArabic
-                            ? 'توجه إلى فرع المتجر (${offer.branchLocation})'
-                            : 'Visit the branch (${offer.branchLocation})',
-                        textPrimary: textPrimary,
-                      ),
-                      _buildStep(
-                        num: '3',
-                        title: loc.isArabic
-                            ? 'اعرض رمز الـ QR للكاشير واحصل على الخصم ونقاط الولاء'
-                            : 'Show your dynamic QR code at checkout & earn points',
-                        textPrimary: textPrimary,
-                      ),
+                        const SizedBox(height: 20),
+
+                        // Waffarha 3-Step "How to Use" Guide
+                        Text(
+                          loc.isArabic
+                              ? 'كيف تستفيد من العرض؟'
+                              : 'How to use this deal',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _buildStep(
+                          num: '1',
+                          title: loc.isArabic
+                              ? 'احجز الكوبون مجاناً وأضفه لمحفظتك'
+                              : 'Claim the coupon for free into your wallet',
+                          textPrimary: textPrimary,
+                        ),
+                        _buildStep(
+                          num: '2',
+                          title: loc.isArabic
+                              ? 'توجه إلى فرع المتجر (${offer.branchLocation})'
+                              : 'Visit the branch (${offer.branchLocation})',
+                          textPrimary: textPrimary,
+                        ),
+                        _buildStep(
+                          num: '3',
+                          title: loc.isArabic
+                              ? 'اعرض رمز الـ QR للكاشير واحصل على الخصم ونقاط الولاء'
+                              : 'Show your dynamic QR code at checkout & earn points',
+                          textPrimary: textPrimary,
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -463,53 +539,62 @@ class OfferDetailBottomSheet extends StatelessWidget {
                       ),
                     ),
                   ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    height: 52,
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: offer.isClaimed
-                            ? AppColors.copperOrange
-                            : (isExpired
-                                ? Colors.grey
-                                : AppColors.primaryAmber),
-                        foregroundColor: offer.isClaimed
-                            ? Colors.white
-                            : AppColors.darkSlate,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                  child: SafeArea(
+                    top: false,
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: 52,
+                      child: ElevatedButton.icon(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: offer.isClaimed
+                              ? AppColors.copperOrange
+                              : (isExpired
+                                  ? Colors.grey
+                                  : AppColors.primaryAmber),
+                          foregroundColor: offer.isClaimed
+                              ? Colors.white
+                              : AppColors.darkSlate,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          elevation: 2,
                         ),
-                        elevation: 2,
-                      ),
-                      onPressed: isExpired
-                          ? null
-                          : () {
-                              Navigator.pop(context);
-                              if (offer.isClaimed) {
-                                onShowQr();
-                              } else {
-                                onClaim();
-                              }
-                            },
-                      icon: Icon(
-                        offer.isClaimed
-                            ? Icons.qr_code_rounded
-                            : Icons.confirmation_number_rounded,
-                        size: 20,
-                      ),
-                      label: Text(
-                        isExpired
-                            ? (loc.isArabic ? 'انتهى العرض' : 'Offer Expired')
-                            : (offer.isClaimed
-                                ? (loc.isArabic
-                                    ? 'عرض رمز QR للاستخدام'
-                                    : 'Show QR Code')
-                                : (loc.isArabic
-                                    ? 'احجز العرض الآن مجاناً'
-                                    : 'Claim Deal Now')),
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w800,
+                        onPressed: isUnavailable || isExpired
+                            ? null
+                            : () {
+                                Navigator.pop(context);
+                                if (offer.isClaimed) {
+                                  widget.onShowQr();
+                                } else {
+                                  widget.onClaim();
+                                }
+                              },
+                        icon: Icon(
+                          offer.isClaimed
+                              ? Icons.qr_code_rounded
+                              : Icons.confirmation_number_rounded,
+                          size: 20,
+                        ),
+                        label: Text(
+                          isUnavailable
+                              ? (loc.isArabic
+                                  ? 'العرض غير متاح'
+                                  : 'Offer unavailable')
+                              : isExpired
+                                  ? (loc.isArabic
+                                      ? 'انتهى العرض'
+                                      : 'Offer Expired')
+                                  : offer.isClaimed
+                                      ? (loc.isArabic
+                                          ? 'عرض رمز QR'
+                                          : 'Show QR Code')
+                                      : (loc.isArabic
+                                          ? 'احجز العرض مجاناً'
+                                          : 'Claim Deal'),
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
@@ -519,6 +604,75 @@ class OfferDetailBottomSheet extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  List<Widget> _buildTerms(
+    BuildContext context,
+    OfferModel offer,
+    Color color,
+  ) {
+    final loc = AppLocalizations.of(context);
+    final terms = offer.terms?.trim();
+    final date = MaterialLocalizations.of(context)
+        .formatMediumDate(offer.validUntil.toLocal());
+    return [
+      Text(
+        terms?.isNotEmpty == true
+            ? terms!
+            : (loc.isArabic
+                ? 'راجع تفاصيل العرض لمعرفة شروطه.'
+                : 'See the offer details for any conditions.'),
+        style: TextStyle(color: color, height: 1.55),
+      ),
+      const SizedBox(height: 18),
+      _buildInformationRow(
+        Icons.event_outlined,
+        loc.isArabic ? 'صالح حتى $date' : 'Valid until $date',
+        color,
+      ),
+    ];
+  }
+
+  List<Widget> _buildStore(
+    BuildContext context,
+    OfferModel offer,
+    Color color,
+  ) {
+    final location = offer.branchLocation.trim();
+    final address = offer.storeAddress?.trim() ?? '';
+    return [
+      Text(
+        offer.storeName,
+        style: TextStyle(
+          color: color,
+          fontSize: 18,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+      const SizedBox(height: 12),
+      if (location.isNotEmpty)
+        _buildInformationRow(Icons.storefront_outlined, location, color),
+      if (address.isNotEmpty && address != location)
+        _buildInformationRow(Icons.location_on_outlined, address, color),
+      if (offer.storePhone?.isNotEmpty == true)
+        _buildInformationRow(Icons.call_outlined, offer.storePhone!, color),
+    ];
+  }
+
+  Widget _buildInformationRow(IconData icon, String text, Color color) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: color),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(text, style: TextStyle(color: color)),
+          ),
+        ],
       ),
     );
   }

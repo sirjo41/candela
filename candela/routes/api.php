@@ -1,13 +1,13 @@
 <?php
 
 use App\Http\Controllers\Api\V1\AuthController;
-use App\Http\Controllers\Api\V1\OfferController;
-use App\Http\Controllers\Api\V1\QrVerificationController;
 use App\Http\Controllers\Api\V1\CustomerController;
 use App\Http\Controllers\Api\V1\MerchantController;
-use App\Http\Controllers\Api\V1\QrController;
 use App\Http\Controllers\Api\V1\NotificationController;
+use App\Http\Controllers\Api\V1\OfferController;
 use App\Http\Controllers\Api\V1\ProfileController;
+use App\Http\Controllers\Api\V1\QrController;
+use App\Http\Controllers\Api\V1\QrVerificationController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -35,8 +35,9 @@ Route::prefix('v1')->group(function () {
 
     // 3. Authenticated Customer Endpoints
     Route::middleware(['auth:sanctum', 'role:customer'])->prefix('customer')->group(function () {
-        Route::post('campaigns/{id}/claim', [CustomerController::class, 'claim']);
-        Route::post('coupons/{id}/claim', [CustomerController::class, 'claim']);
+        Route::post('campaigns/{id}/claim', [CustomerController::class, 'claimCampaign']);
+        Route::post('coupons/{id}/claim', [CustomerController::class, 'claimCoupon']);
+        Route::post('offers/{id}/claim', [CustomerController::class, 'claimOffer']);
         Route::get('qr-pass/{couponId}', [CustomerController::class, 'showQrPass']);
         Route::post('redeem-store', [CustomerController::class, 'redeemStoreQr']);
         Route::get('rewards', [CustomerController::class, 'rewards']);
@@ -49,6 +50,7 @@ Route::prefix('v1')->group(function () {
 
     // 4. Authenticated Merchant & Staff Operations
     Route::middleware(['auth:sanctum', 'role:merchant'])->prefix('merchant')->group(function () {
+        Route::get('offers', [OfferController::class, 'merchantOffers']);
         Route::post('offers/create', [OfferController::class, 'create']);
         Route::post('offers/{id}/update', [OfferController::class, 'update']);
         Route::put('offers/{id}', [OfferController::class, 'update']);
@@ -66,8 +68,8 @@ Route::prefix('v1')->group(function () {
     // 5. Authenticated QR Operations
     Route::middleware('auth:sanctum')->prefix('qr')->group(function () {
         Route::post('generate', [QrController::class, 'generate']);
-        Route::post('validate', [QrController::class, 'validateQr']);
-        Route::post('verify', [QrVerificationController::class, 'verifyQr']);
+        Route::post('validate', [QrController::class, 'validateQr'])->middleware('role:merchant');
+        Route::post('verify', [QrVerificationController::class, 'verifyQr'])->middleware('role:merchant');
     });
 
     // 6. User Profile & Security Settings (Unified)

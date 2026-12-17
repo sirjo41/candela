@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -44,19 +45,41 @@ class Coupon extends Model
     protected static function booted(): void
     {
         static::creating(function (Coupon $coupon) {
-            if ($coupon->store_id && ($coupon->creation_fee === null || (float)$coupon->creation_fee === 0.0)) {
+            if ($coupon->store_id && ($coupon->creation_fee === null || (float) $coupon->creation_fee === 0.0)) {
                 $store = $coupon->store ?? Store::find($coupon->store_id);
                 if ($store && $store->creation_fee_rate !== null) {
                     $coupon->creation_fee = $store->creation_fee_rate;
                 }
             }
-            if ($coupon->store_id && ($coupon->redemption_fee === null || (float)$coupon->redemption_fee === 0.0)) {
+            if ($coupon->store_id && ($coupon->redemption_fee === null || (float) $coupon->redemption_fee === 0.0)) {
                 $store = $coupon->store ?? Store::find($coupon->store_id);
                 if ($store && $store->redemption_fee_rate !== null) {
                     $coupon->redemption_fee = $store->redemption_fee_rate;
                 }
             }
         });
+    }
+
+    /** @param Builder<Coupon> $query
+     * @return Builder<Coupon> */
+    public function scopeAvailable(Builder $query): Builder
+    {
+        return $query->where('is_active', true)
+            ->where('status', '!=', 'expired')
+            ->where(fn (Builder $query) => $query
+                ->where(fn (Builder $shared) => $shared->whereNotNull('offer_id')->whereNull('user_id'))
+                ->orWhere(fn (Builder $single) => $single->whereNotIn('status', ['redeemed', 'used'])->whereNull('redeemed_at')))
+            ->where(fn (Builder $query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->whereHas('store', fn (Builder $store) => $store->where('is_active', true))
+            ->where(fn (Builder $query) => $query->whereNull('offer_id')->orWhereHas('offer', fn (Builder $offer) => $offer->active()))
+            ->where(fn (Builder $query) => $query->whereNull('campaign_id')->orWhereHas('campaign', fn (Builder $campaign) => $campaign->active()));
+    }
+
+    /** @param Builder<Coupon> $query
+     * @return Builder<Coupon> */
+    public function scopeWithRemainingUses(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->whereNull('max_uses')->orWhereColumn('uses_count', '<', 'max_uses'));
     }
 
     public function store(): BelongsTo
@@ -74,6 +97,7 @@ class Coupon extends Model
         return $this->store();
     }
 
+    /** @return BelongsTo<Offer, $this> */
     public function offer(): BelongsTo
     {
         return $this->belongsTo(Offer::class);
@@ -94,7 +118,29 @@ class Coupon extends Model
      */
     public function isRedeemed(): bool
     {
-        return in_array($this->status, ['redeemed', 'used']) || $this->redeemed_at !== null;
+        return ! $this->isSharedOfferCoupon()
+            && (in_array($this->status, ['redeemed', 'used'], true) || $this->redeemed_at !== null);
+    }
+
+    public function isSharedOfferCoupon(): bool
+    {
+        return $this->offer_id !== null && $this->user_id === null;
+    }
+
+    public function hasRemainingUses(): bool
+    {
+        return $this->max_uses === null || $this->uses_count < $this->max_uses;
+    }
+
+    public function recordRedemption(): void
+    {
+        if (! $this->isSharedOfferCoupon()) {
+            $this->status = 'redeemed';
+            $this->redeemed_at = now();
+        }
+
+        $this->uses_count++;
+        $this->save();
     }
 
     /**
@@ -114,7 +160,7 @@ class Coupon extends Model
      */
     public function isValidForRedemption(): bool
     {
-        return $this->is_active && !$this->isRedeemed() && !$this->isExpired();
+        return $this->is_active && ! $this->isRedeemed() && ! $this->isExpired();
     }
 
     /**
@@ -122,7 +168,7 @@ class Coupon extends Model
      */
     public function ensureQrToken(): string
     {
-        if (!empty($this->qr_token)) {
+        if (! empty($this->qr_token)) {
             return $this->qr_token;
         }
 

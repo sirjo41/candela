@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../models/offer_model.dart';
 import 'offer_detail_bottom_sheet.dart';
@@ -12,6 +14,7 @@ class OfferCard extends StatelessWidget {
   final VoidCallback onClaim;
   final VoidCallback? onShowQr;
   final bool compact;
+  final bool isClaiming;
 
   const OfferCard({
     super.key,
@@ -19,6 +22,7 @@ class OfferCard extends StatelessWidget {
     required this.onClaim,
     this.onShowQr,
     this.compact = false,
+    this.isClaiming = false,
   });
 
   IconData _getCategoryIcon(String cat) {
@@ -89,6 +93,7 @@ class OfferCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final loc = AppLocalizations.of(context);
     final remaining = offer.remainingTime;
     final isExpired = remaining == Duration.zero;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -125,14 +130,16 @@ class OfferCard extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(20),
-          onTap: () {
-            OfferDetailBottomSheet.show(
-              context,
-              offer: offer,
-              onClaim: onClaim,
-              onShowQr: onShowQr ?? () {},
-            );
-          },
+          onTap: isClaiming
+              ? null
+              : () {
+                  OfferDetailBottomSheet.show(
+                    context,
+                    offer: offer,
+                    onClaim: onClaim,
+                    onShowQr: onShowQr ?? () {},
+                  );
+                },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -438,34 +445,42 @@ class OfferCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
-                      onPressed: isExpired
+                      onPressed: isExpired || isClaiming
                           ? null
                           : (offer.isClaimed ? onShowQr : onClaim),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(
-                            offer.isClaimed
-                                ? Icons.qr_code_rounded
-                                : Icons.confirmation_number_rounded,
-                            size: 15,
-                            color: offer.isClaimed
-                                ? Colors.white
-                                : AppColors.darkSlate,
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            offer.isClaimed ? 'عرض QR' : 'احجز العرض',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: compact ? 11.5 : 12.5,
-                              color: offer.isClaimed
-                                  ? Colors.white
-                                  : AppColors.darkSlate,
+                      child: isClaiming
+                          ? const SizedBox(
+                              height: 16,
+                              width: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  offer.isClaimed
+                                      ? Icons.qr_code_rounded
+                                      : Icons.confirmation_number_rounded,
+                                  size: 15,
+                                  color: offer.isClaimed
+                                      ? Colors.white
+                                      : AppColors.darkSlate,
+                                ),
+                                const SizedBox(width: 5),
+                                Text(
+                                  offer.isClaimed
+                                      ? (loc.isArabic ? 'عرض QR' : 'Show QR')
+                                      : (loc.isArabic ? 'احجز العرض' : 'Claim'),
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: compact ? 11.5 : 12.5,
+                                    color: offer.isClaimed
+                                        ? Colors.white
+                                        : AppColors.darkSlate,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                   ],
                 ),

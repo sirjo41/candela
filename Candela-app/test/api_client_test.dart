@@ -29,6 +29,21 @@ void main() {
     );
   });
 
+  test('uses a session-only token when Remember Me is off', () async {
+    await AuthStorage.saveToken('old-token');
+    await AuthStorage.saveUserData('old-user');
+    await AuthStorage.saveToken('session-token', persist: false);
+    addTearDown(AuthStorage.clearSession);
+    final adapter = _FakeAdapter((_) => _jsonResponse({'ok': true}));
+
+    await _apiClient(adapter).dio.get('/customer/wallet');
+
+    expect(adapter.requests.single.headers['Authorization'], 'Bearer session-token');
+    expect(await AuthStorage.getUserData(), isNull);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('candela_bearer_token'), isNull);
+  });
+
   test('clears the saved token when the API returns unauthorized', () async {
     await AuthStorage.saveToken('expired-token');
     final adapter = _FakeAdapter(

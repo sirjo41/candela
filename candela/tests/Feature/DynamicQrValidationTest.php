@@ -56,13 +56,13 @@ test('customer can list active coupons with store, campaign, and location filter
     ]);
 
     // Test filter by store
-    $responseStore = $this->getJson('/api/v1/customer/coupons?store_id=' . $storeA->id);
+    $responseStore = $this->getJson('/api/v1/customer/coupons?store_id='.$storeA->id);
     $responseStore->assertSuccessful()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.title', 'Alpha Coupon');
 
     // Test filter by campaign
-    $responseCampaign = $this->getJson('/api/v1/customer/coupons?campaign_id=' . $campaign->id);
+    $responseCampaign = $this->getJson('/api/v1/customer/coupons?campaign_id='.$campaign->id);
     $responseCampaign->assertSuccessful()
         ->assertJsonCount(1, 'data')
         ->assertJsonPath('data.0.title', 'Alpha Coupon');
@@ -84,7 +84,7 @@ test('customer can claim a coupon and view profile wallet', function () {
         'expires_at' => now()->addDays(5),
     ]);
 
-    $claimResponse = $this->postJson('/api/v1/customer/coupons/' . $coupon->id . '/claim');
+    $claimResponse = $this->postJson('/api/v1/customer/coupons/'.$coupon->id.'/claim');
     $claimResponse->assertCreated()
         ->assertJsonPath('claimed_coupon.status', 'claimed')
         ->assertJsonPath('claimed_coupon.coupon.title', '10% Off Coffee');
@@ -180,22 +180,22 @@ test('merchant can validate valid QR code payload and execute atomic redemption'
     ]);
 
     $response->assertSuccessful()
-        ->assertJsonPath('message', 'Coupon redeemed successfully')
+        ->assertJsonPath('success', true)
         ->assertJsonPath('discount.title', '20% Off Pizza')
         ->assertJsonPath('redemption.charged_fee', 2.5)
-        ->assertJsonPath('customer.new_loyalty_points', 60);
+        ->assertJsonPath('customer.new_loyalty_points', 100);
 
     // Verify DB mutations
     expect($coupon->fresh()->uses_count)->toBe(1);
     expect($claimed->fresh()->status)->toBe('redeemed');
-    expect($customer->fresh()->loyalty_points)->toBe(60);
+    expect($customer->fresh()->loyalty_points)->toBe(100);
 
     $this->assertDatabaseHas('redemptions', [
         'coupon_id' => $coupon->id,
         'user_id' => $customer->id,
         'branch_id' => $branch->id,
         'charged_fee' => 2.50,
-        'points_awarded' => 10,
+        'points_awarded' => 50,
     ]);
 });
 
@@ -231,7 +231,7 @@ test('merchant QR validation fails for expired QR code (>120s old)', function ()
     ]);
 
     $response->assertUnprocessable()
-        ->assertJsonPath('message', 'QR code has expired. Please ask customer to refresh QR code.');
+        ->assertJsonPath('error_code', 'EXPIRED_QR_TOKEN');
 });
 
 test('merchant QR validation fails for tampered or invalid hash', function () {
@@ -244,8 +244,8 @@ test('merchant QR validation fails for tampered or invalid hash', function () {
         'qr_code_hash' => 'invalid_tampered_payload_string',
     ]);
 
-    $response->assertUnprocessable()
-        ->assertJsonPath('message', 'Invalid or tampered QR code payload.');
+    $response->assertNotFound()
+        ->assertJsonPath('error_code', 'COUPON_NOT_FOUND');
 });
 
 test('merchant QR validation prevents double-spending', function () {
@@ -285,8 +285,8 @@ test('merchant QR validation prevents double-spending', function () {
         'branch_id' => $branch->id,
     ]);
 
-    $response->assertUnprocessable()
-        ->assertJsonPath('message', 'This QR code payload has already been processed.');
+    $response->assertStatus(400)
+        ->assertJsonPath('error_code', 'ALREADY_REDEEMED');
 });
 
 test('merchant QR validation fails if max_uses limit is reached', function () {

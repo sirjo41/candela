@@ -3,9 +3,11 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Http\Controllers\Controller;
+use App\Models\ClaimedCoupon;
 use App\Models\Coupon;
 use App\Models\Offer;
 use App\Models\Redemption;
+use App\Models\Store;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 
@@ -21,7 +23,7 @@ class MerchantController extends Controller
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 
-        $store = $merchant->store ?? \App\Models\Store::find($merchant->store_id);
+        $store = $merchant->store ?? Store::find($merchant->store_id);
 
         if (! $store) {
             return response()->json([
@@ -37,8 +39,8 @@ class MerchantController extends Controller
         $todayRedemptionsCount = Redemption::query()
             ->where(function ($q) use ($storeId) {
                 $q->where('store_id', $storeId)
-                  ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
-                  ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
+                    ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
+                    ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
             })
             ->whereDate('redeemed_at', today())
             ->count();
@@ -46,13 +48,13 @@ class MerchantController extends Controller
         $redemptionsTableCount = Redemption::query()
             ->where(function ($q) use ($storeId) {
                 $q->where('store_id', $storeId)
-                  ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
-                  ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
+                    ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
+                    ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
             })
             ->count();
 
         $couponUsesSum = (int) Coupon::where('store_id', $storeId)->sum('uses_count');
-        $claimedRedeemedCount = \App\Models\ClaimedCoupon::whereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
+        $claimedRedeemedCount = ClaimedCoupon::whereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
             ->whereIn('status', ['redeemed', 'used'])
             ->count();
         $couponRedeemedCount = Coupon::where('store_id', $storeId)
@@ -61,33 +63,26 @@ class MerchantController extends Controller
 
         $totalRedemptionsCount = max($redemptionsTableCount, $couponUsesSum, $claimedRedeemedCount, $couponRedeemedCount);
 
-
         $totalPendingFees = (float) Redemption::query()
             ->where(function ($q) use ($storeId) {
                 $q->where('store_id', $storeId)
-                  ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
-                  ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
+                    ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
+                    ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
             })
             ->sum('charged_fee');
 
         $todayPendingFees = (float) Redemption::query()
             ->where(function ($q) use ($storeId) {
                 $q->where('store_id', $storeId)
-                  ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
-                  ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
+                    ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId))
+                    ->orWhereHas('branch', fn ($bq) => $bq->where('store_id', $storeId));
             })
             ->whereDate('redeemed_at', today())
             ->sum('charged_fee');
 
-        $activeOffersCount = Offer::query()
-            ->where('store_id', $storeId)
-            ->where('is_active', true)
-            ->count();
+        $activeOffersCount = Offer::query()->where('store_id', $storeId)->active()->count();
 
-        $activeCouponsCount = Coupon::query()
-            ->where('store_id', $storeId)
-            ->where('is_active', true)
-            ->count();
+        $activeCouponsCount = Coupon::query()->where('store_id', $storeId)->available()->withRemainingUses()->count();
 
         $activeCount = max($activeOffersCount, $activeCouponsCount);
         $currentBalance = (float) ($wallet->balance ?? $store->balance ?? 0.00);
@@ -98,15 +93,20 @@ class MerchantController extends Controller
             'today_pending_fees' => $todayPendingFees,
             'total_pending_fees' => $totalPendingFees,
             'active_coupons_count' => $activeCount,
-            'active_offers_count' => $activeCount,
+            'active_offers_count' => $activeOffersCount,
             'wallet_balance' => $currentBalance,
+            'can_publish_offer' => $store->canPublishOffer($wallet),
+            'offer_creation_fee' => $store->offerCreationFee(),
             'dashboard' => [
                 'today_redemptions' => $todayRedemptionsCount,
                 'total_redemptions' => $totalRedemptionsCount,
                 'today_pending_fees' => $todayPendingFees,
                 'total_pending_fees' => $totalPendingFees,
                 'active_coupons_count' => $activeCount,
+                'active_offers_count' => $activeOffersCount,
                 'wallet_balance' => $currentBalance,
+                'can_publish_offer' => $store->canPublishOffer($wallet),
+                'offer_creation_fee' => $store->offerCreationFee(),
             ],
             'merchant' => [
                 'id' => $merchant->id,
@@ -160,8 +160,8 @@ class MerchantController extends Controller
             ])
             ->where(function ($q) use ($storeId) {
                 $q->whereHas('branch', fn ($bq) => $bq->where('store_id', $storeId))
-                  ->orWhere('store_id', $storeId)
-                  ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId));
+                    ->orWhere('store_id', $storeId)
+                    ->orWhereHas('coupon', fn ($cq) => $cq->where('store_id', $storeId));
             });
 
         // Optional branch filter
@@ -189,8 +189,8 @@ class MerchantController extends Controller
                 'customer_phone' => $r->user?->phone ?? '—',
                 'customer_email' => $r->user?->email,
                 'branch_id' => $r->branch_id,
-                'branch_name' => $r->branch?->name ?? 'الفرع الرئيسي',
-                'branch_address' => $r->branch?->address ?? 'طرابلس',
+                'branch_name' => $r->branch?->name,
+                'branch_address' => $r->branch?->address,
                 'staff_name' => $r->staffUser?->name ?? 'موظف المتجر',
                 'points_awarded' => (int) $r->points_awarded,
                 'charged_fee' => (float) $r->charged_fee,
@@ -225,7 +225,7 @@ class MerchantController extends Controller
             return response()->json(['message' => 'Unauthorized'], 401);
         }
 
-        $store = $merchant->store ?? \App\Models\Store::find($merchant->store_id) ?? \App\Models\Store::first();
+        $store = $merchant->store;
 
         if (! $store) {
             return response()->json([
@@ -235,32 +235,32 @@ class MerchantController extends Controller
             ], 404);
         }
 
-        $secretKey = config('app.key', 'CandelaSmartAntiFraudSecretKey2026');
+        $secretKey = config('app.key');
         $timestamp = now()->timestamp;
         $storeToken = hash_hmac('sha256', "STORE:{$store->id}:{$timestamp}", $secretKey);
 
         // Build QR payload that the customer app reads
         $qrPayload = [
-            'type'       => 'store',
-            'store_id'   => $store->id,
+            'type' => 'store',
+            'store_id' => $store->id,
             'store_name' => $store->name,
-            'token'      => $storeToken,
-            'issued_at'  => $timestamp,
+            'token' => $storeToken,
+            'issued_at' => $timestamp,
         ];
         $qrData = base64_encode(json_encode($qrPayload));
 
         $branches = $store->branches()->where('is_active', true)->get(['id', 'name', 'address']);
-        $wallet   = $store->getOrCreateWallet();
+        $wallet = $store->getOrCreateWallet();
 
         return response()->json([
-            'success'        => true,
-            'qr_data'        => $qrData,
-            'store_id'       => $store->id,
-            'store_name'     => $store->name,
-            'store_logo'     => $store->logo ? asset('storage/' . ltrim($store->logo, '/')) : null,
+            'success' => true,
+            'qr_data' => $qrData,
+            'store_id' => $store->id,
+            'store_name' => $store->name,
+            'store_logo' => $store->logo ? asset('storage/'.ltrim($store->logo, '/')) : null,
             'redemption_fee' => (float) ($store->redemption_fee_rate ?? 5.00),
             'wallet_balance' => (float) ($wallet->balance ?? $store->balance ?? 0.0),
-            'branches'       => $branches,
+            'branches' => $branches,
         ], 200);
     }
 
@@ -276,31 +276,31 @@ class MerchantController extends Controller
             return response()->json(['success' => false, 'message' => 'Unauthorized'], 401);
         }
 
-        $store = $merchant->store ?? \App\Models\Store::find($merchant->store_id);
+        $store = $merchant->store ?? Store::find($merchant->store_id);
 
         if (! $store) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'لم يتم ربط حساب التاجر بمتجر.',
+                'success' => false,
+                'message' => 'لم يتم ربط حساب التاجر بمتجر.',
                 'error_code' => 'STORE_NOT_FOUND',
             ], 404);
         }
 
         $validated = $request->validate([
-            'address'   => ['nullable', 'string', 'max:500'],
-            'latitude'  => ['nullable', 'numeric', 'between:-90,90'],
+            'address' => ['nullable', 'string', 'max:500'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['nullable', 'numeric', 'between:-180,180'],
-            'phone'     => ['nullable', 'string', 'max:30'],
+            'phone' => ['nullable', 'string', 'max:30'],
         ], [
-            'latitude.between'  => 'خط العرض يجب أن يكون بين -90 و 90.',
+            'latitude.between' => 'خط العرض يجب أن يكون بين -90 و 90.',
             'longitude.between' => 'خط الطول يجب أن يكون بين -180 و 180.',
         ]);
 
         $updateData = array_filter([
-            'address'   => $validated['address'] ?? null,
-            'latitude'  => isset($validated['latitude']) ? (float) $validated['latitude'] : null,
+            'address' => $validated['address'] ?? null,
+            'latitude' => isset($validated['latitude']) ? (float) $validated['latitude'] : null,
             'longitude' => isset($validated['longitude']) ? (float) $validated['longitude'] : null,
-            'phone'     => $validated['phone'] ?? null,
+            'phone' => $validated['phone'] ?? null,
         ], fn ($v) => $v !== null);
 
         if (! empty($updateData)) {
@@ -310,15 +310,14 @@ class MerchantController extends Controller
         return response()->json([
             'success' => true,
             'message' => 'تم تحديث بيانات المتجر بنجاح.',
-            'store'   => [
-                'id'        => $store->id,
-                'name'      => $store->name,
-                'address'   => $store->address,
-                'latitude'  => $store->latitude,
+            'store' => [
+                'id' => $store->id,
+                'name' => $store->name,
+                'address' => $store->address,
+                'latitude' => $store->latitude,
                 'longitude' => $store->longitude,
-                'phone'     => $store->phone,
+                'phone' => $store->phone,
             ],
         ], 200);
     }
 }
-
