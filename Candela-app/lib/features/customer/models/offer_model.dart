@@ -8,6 +8,7 @@ class OfferModel {
   final String discountBadge;
   final double? originalPrice;
   final double? discountedPrice;
+  final double? discountRate;
   final DateTime validUntil;
   final String? storeLogoUrl;
   final String? bannerImageUrl;
@@ -15,6 +16,11 @@ class OfferModel {
   final bool isActive;
   final String description;
   final String? campaignId;
+  final String? couponId;
+  final String? storeId;
+  final String? terms;
+  final String? storeAddress;
+  final String? storePhone;
 
   OfferModel({
     required this.id,
@@ -25,6 +31,7 @@ class OfferModel {
     required this.discountBadge,
     this.originalPrice,
     this.discountedPrice,
+    this.discountRate,
     required this.validUntil,
     this.storeLogoUrl,
     this.bannerImageUrl,
@@ -32,28 +39,40 @@ class OfferModel {
     this.isActive = true,
     this.description = '',
     this.campaignId,
+    this.couponId,
+    this.storeId,
+    this.terms,
+    this.storeAddress,
+    this.storePhone,
   }) : title = (title != null && title.isNotEmpty)
             ? title
             : (description.isNotEmpty ? description : storeName);
 
-  /// Helper to format discount badge into standardized Arabic ("وفر حتى 20%" or "وفر حتى 10 د.ل")
-  static String formatDiscountBadge(dynamic rawVal, {dynamic discountType, dynamic discountValue}) {
-    final str = rawVal?.toString().trim() ?? '';
-    if (str.startsWith('وفر حتى')) {
-      return str;
-    }
+  static String formatDiscountBadge(
+    dynamic rawValue, {
+    dynamic discountType,
+    dynamic discountValue,
+  }) {
+    final label = rawValue?.toString().trim() ?? '';
+    if (label.isNotEmpty) return label;
 
-    final isFixed = discountType == 'fixed' || str.contains('د.ل') || str.contains('D.L') || str.contains('EGP');
-    final numStr = discountValue?.toString() ?? str.replaceAll(RegExp(r'[^0-9.]'), '');
-    final doubleVal = double.tryParse(numStr);
+    final amount = double.tryParse('$discountValue');
+    if (amount == null || !amount.isFinite || amount <= 0) return '';
+    final fixed = discountType == 'fixed' || discountType == 'fixed_amount';
+    final display =
+        amount == amount.truncateToDouble() ? amount.toStringAsFixed(0) : amount.toStringAsFixed(2);
+    return fixed ? '$display د.ل' : '$display%';
+  }
 
-    if (isFixed) {
-      final val = doubleVal != null ? doubleVal.toStringAsFixed(0) : '10';
-      return 'وفر حتى $val د.ل';
-    } else {
-      final val = doubleVal != null ? doubleVal.toStringAsFixed(0) : '20';
-      return 'وفر حتى $val%';
+  double get percentageSavings {
+    if (hasPrice && originalPrice! > 0) {
+      return 100 * savingsAmount / originalPrice!;
     }
+    final rate = discountRate;
+    if (rate != null && rate.isFinite && rate > 0 && rate <= 100) return rate;
+
+    final percent = RegExp(r'(\d+(?:\.\d+)?)\s*[%٪]').firstMatch(discountBadge);
+    return double.tryParse(percent?.group(1) ?? '') ?? 0;
   }
 
   /// Calculates remaining time duration until expiry
@@ -99,11 +118,19 @@ class OfferModel {
       discountBadge: discountBadge ?? this.discountBadge,
       originalPrice: originalPrice ?? this.originalPrice,
       discountedPrice: discountedPrice ?? this.discountedPrice,
+      discountRate: discountRate,
       validUntil: validUntil ?? this.validUntil,
       storeLogoUrl: storeLogoUrl ?? this.storeLogoUrl,
       bannerImageUrl: bannerImageUrl ?? this.bannerImageUrl,
       isClaimed: isClaimed ?? this.isClaimed,
       description: description ?? this.description,
+      isActive: isActive,
+      campaignId: campaignId,
+      couponId: couponId,
+      storeId: storeId,
+      terms: terms,
+      storeAddress: storeAddress,
+      storePhone: storePhone,
     );
   }
 
@@ -112,8 +139,16 @@ class OfferModel {
     final descVal = json['description'] ?? '';
     final titleVal = json['title'] ?? json['name'] ?? (descVal.toString().isNotEmpty ? descVal.toString() : storeNameVal);
 
-    double? origP = (json['original_price'] as num?)?.toDouble();
-    double? discP = (json['discounted_price'] as num?)?.toDouble() ?? (json['final_price'] as num?)?.toDouble();
+    final origP = double.tryParse(json['original_price']?.toString() ?? '');
+    final discP = double.tryParse(
+      (json['discounted_price'] ?? json['final_price'])?.toString() ?? '',
+    );
+
+    final kind = json['discount_type'];
+    final fixed = kind == 'fixed' || kind == 'fixed_amount';
+    final rawRate = json['discount_rate'] ??
+        (kind == 'percentage' ? json['discount_value'] : null);
+    final rate = fixed ? null : double.tryParse('$rawRate');
 
     final rawBadge = json['discount_badge'] ?? json['discount'];
     final badgeStr = formatDiscountBadge(
@@ -137,6 +172,7 @@ class OfferModel {
       discountBadge: badgeStr,
       originalPrice: origP,
       discountedPrice: discP,
+      discountRate: rate,
       validUntil: parsedValid,
       storeLogoUrl: json['store_logo_url'] ?? json['store_logo'],
       bannerImageUrl: json['banner_image_url'] ?? json['banner_image'],
@@ -144,6 +180,11 @@ class OfferModel {
       isActive: json['is_active'] ?? true,
       description: descVal.toString(),
       campaignId: json['campaign_id']?.toString(),
+      couponId: json['coupon_id']?.toString(),
+      storeId: json['store_id']?.toString(),
+      terms: json['terms']?.toString(),
+      storeAddress: json['store_address']?.toString(),
+      storePhone: json['store_phone']?.toString(),
     );
   }
 
@@ -157,11 +198,19 @@ class OfferModel {
       'discount_badge': discountBadge,
       'original_price': originalPrice,
       'discounted_price': discountedPrice,
+      'discount_rate': discountRate,
       'valid_until': validUntil.toIso8601String(),
       'store_logo_url': storeLogoUrl,
       'banner_image_url': bannerImageUrl,
       'is_claimed': isClaimed,
       'description': description,
+      'is_active': isActive,
+      'campaign_id': campaignId,
+      'coupon_id': couponId,
+      'store_id': storeId,
+      'terms': terms,
+      'store_address': storeAddress,
+      'store_phone': storePhone,
     };
   }
 }

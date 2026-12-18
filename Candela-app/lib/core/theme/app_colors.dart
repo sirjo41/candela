@@ -9,13 +9,13 @@ import 'package:flutter/material.dart';
 class AppColors {
   // Primary Brand & Amber Accents
   static const Color primaryAmber = Color(0xFFFF6B35);
-  static const Color primaryAmberDark = Color(0xFFD94814);
+  static const Color primaryAmberDark = Color(0xFFB64023);
   static const Color primaryAmberLight = Color(0xFFFFEEE6);
   static const Color copperOrange = Color(0xFFD8580E);
   static const Color copperOrangeDark = Color(0xFFB03800);
 
   // Light Mode Canvas & Surfaces
-  static const Color scaffoldBackground = Color(0xFFFAF7F2);
+  static const Color scaffoldBackground = Color(0xFFF8F6F2);
   static const Color surfaceLight = Color(0xFFFFFFFF);
   static const Color cardSurface = Color(0xFFFFFFFF);
 
@@ -51,12 +51,12 @@ class AppColors {
 
   // Text Colors (Light Mode)
   static const Color textPrimary = Color(0xFF2C241E);
-  static const Color textSecondary = Color(0xFF7A7067);
+  static const Color textSecondary = Color(0xFF625953);
   static const Color textMuted = Color(0xFFA89F95);
-  static const Color textLight = Color(0xFFFAF7F2);
+  static const Color textLight = Color(0xFFF8F6F2);
 
   // Borders & Input Fill
-  static const Color borderGrey = Color(0xFFEFE8DE);
+  static const Color borderGrey = Color(0xFFE9E0D7);
   static const Color borderDark = Color(0xFF334155);
   static const Color inputBackground = Color(0xFFFFFFFF);
 }

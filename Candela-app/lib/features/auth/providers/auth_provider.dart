@@ -55,7 +55,7 @@ class AuthProvider extends ChangeNotifier {
 
       // Background validation against Laravel Server API
       try {
-        final response = await _apiClient.dio.get('/customer/profile');
+        final response = await _apiClient.dio.get('/profile');
         if (response.statusCode == 200 && response.data != null && response.data['user'] != null) {
           _user = UserModel.fromJson(response.data['user'] as Map<String, dynamic>);
           _isMerchantAccount = _user!.isMerchant || _user!.isAdmin;
@@ -111,14 +111,12 @@ class AuthProvider extends ChangeNotifier {
           _activeView = _isMerchantAccount ? 'merchant' : 'customer';
         }
 
-        if (_rememberMe && _token != null && _token!.isNotEmpty) {
-          await AuthStorage.saveToken(_token!);
-          await AuthStorage.saveRememberMe(true);
-          if (_user != null) {
+        if (_token != null && _token!.isNotEmpty) {
+          await AuthStorage.saveToken(_token!, persist: _rememberMe);
+          await AuthStorage.saveRememberMe(_rememberMe);
+          if (_rememberMe && _user != null) {
             await AuthStorage.saveUserData(jsonEncode(_user!.toJson()));
           }
-        } else {
-          await AuthStorage.saveRememberMe(false);
         }
 
         _isLoading = false;
@@ -152,7 +150,7 @@ class AuthProvider extends ChangeNotifier {
   void setLoyaltyPoints(int points) {
     if (_user == null) return;
     _user = _user!.copyWith(loyaltyPoints: points);
-    AuthStorage.saveUserData(jsonEncode(_user!.toJson()));
+    if (_rememberMe) AuthStorage.saveUserData(jsonEncode(_user!.toJson()));
     notifyListeners();
   }
 

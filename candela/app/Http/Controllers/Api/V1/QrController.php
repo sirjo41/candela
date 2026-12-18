@@ -39,10 +39,7 @@ class QrController extends Controller
         $validSeconds = $validated['valid_seconds'] ?? 45; // 30–60 second window anti-fraud
         $validSeconds = max(30, min(60, $validSeconds));
 
-        $coupon = Coupon::query()
-            ->where('is_active', true)
-            ->where('expires_at', '>', now())
-            ->findOrFail($couponId);
+        $coupon = Coupon::available()->findOrFail($couponId);
 
         if ($coupon->max_uses !== null && $coupon->uses_count >= $coupon->max_uses) {
             return response()->json([
@@ -223,6 +220,7 @@ class QrController extends Controller
 
         // 4. Locate Coupon
         $coupon = Coupon::with(['store.wallet', 'offer', 'user'])
+            ->where('store_id', $staffUser->store_id)
             ->where(function ($q) use ($extractedCouponId, $inputRaw, $payload) {
                 if ($extractedCouponId) {
                     $q->where('id', $extractedCouponId);
@@ -252,7 +250,7 @@ class QrController extends Controller
             ], 400);
         }
 
-        if ($coupon->isExpired()) {
+        if ($coupon->isExpired() || ! $coupon->is_active) {
             return response()->json([
                 'success' => false,
                 'message' => 'هذا الكوبون منتهي الصلاحية.',
@@ -268,10 +266,10 @@ class QrController extends Controller
             $branch = $store ? Branch::where('store_id', $store->id)->first() : null;
             $branchId = $branch?->id;
         } else {
-            $branch = Branch::where('id', $branchId)->first();
+            $branch = Branch::where('store_id', $store?->id)->find($branchId);
         }
 
-        if (! $store || ! $branchId) {
+        if (! $store || ! $branch) {
             return response()->json([
                 'success' => false,
                 'message' => 'تعذر تحديد المتجر أو الفرع لهذه العملية.',
@@ -297,30 +295,28 @@ class QrController extends Controller
         try {
             $result = DB::transaction(function () use ($coupon, $store, $staffUser, $targetUserId, $branchId, $chargedFee, $inputRaw, $hashedToken) {
                 // Lock coupon for update
-                $lockedCoupon = Coupon::where('id', $coupon->id)->lockForUpdate()->first();
+                $lockedCoupon = Coupon::available()->lockForUpdate()->find($coupon->id);
 
-                if ($lockedCoupon->max_uses !== null && $lockedCoupon->uses_count >= $lockedCoupon->max_uses) {
-                    throw new \RuntimeException('الكوبون وصل للحد الأقصى لعدد الاستخدامات.');
+                if (! $lockedCoupon || ! $lockedCoupon->hasRemainingUses()) {
+                    return null;
                 }
 
-                // Decrement available coupon uses (record usage)
-                $lockedCoupon->increment('uses_count');
-                $lockedCoupon->status = 'redeemed';
-                $lockedCoupon->redeemed_at = now();
-                $lockedCoupon->save();
+                $claim = ClaimedCoupon::query()
+                    ->where('user_id', $targetUserId)
+                    ->where('coupon_id', $lockedCoupon->id)
+                    ->lockForUpdate()
+                    ->first();
 
-                // Mark customer's ClaimedCoupon record as redeemed
-                ClaimedCoupon::where('user_id', $targetUserId)
-                    ->where(function ($q) use ($lockedCoupon) {
-                        $q->where('coupon_id', $lockedCoupon->id);
-                        if ($lockedCoupon->offer_id) {
-                            $q->orWhereHas('coupon', fn ($cq) => $cq->where('offer_id', $lockedCoupon->offer_id));
-                        }
-                    })
-                    ->update([
-                        'status' => 'redeemed',
-                        'redeemed_at' => now(),
-                    ]);
+                if ($lockedCoupon->isSharedOfferCoupon() && $claim?->status !== 'claimed') {
+                    return null;
+                }
+
+                $lockedCoupon->recordRedemption();
+
+                $claim?->update([
+                    'status' => 'redeemed',
+                    'redeemed_at' => now(),
+                ]);
 
                 // Award loyalty points to customer profile
                 $pointsAwarded = 50;
@@ -373,6 +369,14 @@ class QrController extends Controller
                 ];
             });
 
+            if ($result === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'هذا الكوبون غير متاح للاسترداد.',
+                    'error_code' => 'COUPON_NOT_AVAILABLE',
+                ], 422);
+            }
+
             return response()->json([
                 'success' => true,
                 'message' => 'تم استرداد الكوبون بنجاح!',
@@ -415,7 +419,7 @@ class QrController extends Controller
         } catch (\Exception $e) {
             return response()->json([
                 'success' => false,
-                'message' => 'حدث خطأ أثناء معالجة الاسترداد: ' . $e->getMessage(),
+                'message' => 'حدث خطأ أثناء معالجة الاسترداد: '.$e->getMessage(),
                 'error_code' => 'SERVER_ERROR',
             ], 500);
         }

@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../core/localization/app_localizations.dart';
@@ -7,12 +10,16 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/widgets/app_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/customer_feed_provider.dart';
-import 'widgets/category_filter_pills.dart';
+import '../providers/saved_offers_provider.dart';
+import '../models/store_directory.dart';
+import 'widgets/category_picker.dart';
 import 'widgets/hero_promo_banner.dart';
 import 'widgets/offer_card.dart';
+import 'widgets/offer_detail_bottom_sheet.dart';
 import 'widgets/custom_bottom_nav_bar.dart';
 import 'widgets/edit_profile_dialog.dart';
 import 'widgets/change_password_dialog.dart';
@@ -20,6 +27,7 @@ import 'widgets/qr_coupon_bottom_sheet.dart';
 import 'customer_scan_merchant_screen.dart';
 import '../../notifications/providers/notification_provider.dart';
 import '../models/campaign_model.dart';
+import '../models/offer_model.dart';
 
 /// Comprehensive Customer Main Navigation Scaffold
 /// Features 5-tab responsive navigation:
@@ -35,13 +43,16 @@ class CustomerMainNavigation extends StatefulWidget {
   State<CustomerMainNavigation> createState() => _CustomerMainNavigationState();
 }
 
-class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
+class _CustomerMainNavigationState extends State<CustomerMainNavigation>
+    with WidgetsBindingObserver {
   final ApiClient _apiClient = ApiClient();
   int _currentIndex = 0;
   int _walletSubTab = 0; // 0: Active, 1: Used, 2: Expired
   String _exploreSort =
       'latest'; // latest, highest_discount, lowest_price, ending_soon
   bool _isGridView = false;
+  Timer? _exploreRefreshTimer;
+  final Set<String> _claimingOfferIds = {};
 
   // Support Contacts loaded dynamically from backend API /support
   Map<String, String?> _supportContacts = {};
@@ -53,45 +64,73 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   final TextEditingController _storesSearchController = TextEditingController();
   String _exploreSearchQuery = '';
   String _storesSearchQuery = '';
+  StoreCoordinates? _storeLocation;
+  bool _findingLocation = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final walletProvider =
-          Provider.of<WalletProvider>(context, listen: false);
-      final feedProvider =
-          Provider.of<CustomerFeedProvider>(context, listen: false);
-
-      walletProvider.fetchWallet().then((_) {
-        if (mounted) {
-          final claimedIds = <String>{
-            for (var c in walletProvider.activeCoupons) ...[
-              if (c['id'] != null) c['id'].toString(),
-              if (c['coupon_id'] != null) c['coupon_id'].toString(),
-              if (c['code'] != null) c['code'].toString(),
-            ],
-          };
-          feedProvider.syncClaimedStatus(claimedIds);
-        }
-      });
-
-      feedProvider.fetchFeedData().then((_) {
-        if (mounted) {
-          final claimedIds = <String>{
-            for (var c in walletProvider.activeCoupons) ...[
-              if (c['id'] != null) c['id'].toString(),
-              if (c['coupon_id'] != null) c['coupon_id'].toString(),
-              if (c['code'] != null) c['code'].toString(),
-            ],
-          };
-          feedProvider.syncClaimedStatus(claimedIds);
-        }
-      });
-      feedProvider.fetchCampaigns();
-      feedProvider.fetchStores();
-      _fetchSupportContacts();
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final feed = context.read<CustomerFeedProvider>();
+      feed.selectCategory(CustomerFeedProvider.allCategories);
+      unawaited(feed.fetchStores());
+      unawaited(_fetchSupportContacts());
+      _startExploreRefresh();
+      final auth = context.read<AuthProvider>();
+      unawaited(context.read<SavedOffersProvider>().selectCustomer(
+            auth.isMerchantAccount ? null : auth.user?.id.toString(),
+          ));
+      await Future.wait([
+        context.read<WalletProvider>().loadCustomer(
+              auth.isMerchantAccount ? null : auth.user?.id.toString(),
+            ),
+        _refreshExplore(),
+      ]);
+      if (mounted) _syncClaimedOffers();
     });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _exploreRefreshTimer?.cancel();
+    if (state == AppLifecycleState.resumed) {
+      _startExploreRefresh();
+      if (_currentIndex == 0) unawaited(_refreshExplore());
+    }
+  }
+
+  void _startExploreRefresh() {
+    _exploreRefreshTimer?.cancel();
+    _exploreRefreshTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (_currentIndex == 0) unawaited(_refreshExplore());
+    });
+  }
+
+  Future<void> _refreshExplore() async {
+    final feed = context.read<CustomerFeedProvider>();
+    await Future.wait([feed.fetchFeedData(), feed.fetchCampaigns()]);
+    if (mounted) _syncClaimedOffers();
+  }
+
+  void _syncClaimedOffers() {
+    final wallet = context.read<WalletProvider>();
+    final claims = [
+      ...wallet.activeCoupons,
+      ...wallet.usedCoupons,
+      ...wallet.expiredCoupons,
+    ].whereType<Map>();
+    context.read<CustomerFeedProvider>().syncClaimedStatus(
+          couponIds: claims
+              .map((item) => item['coupon_id']?.toString())
+              .whereType<String>()
+              .toSet(),
+          offerIds: claims
+              .map((item) => item['offer_id']?.toString())
+              .whereType<String>()
+              .toSet(),
+        );
   }
 
   Future<void> _fetchSupportContacts() async {
@@ -117,29 +156,38 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _exploreRefreshTimer?.cancel();
     _exploreSearchController.dispose();
     _storesSearchController.dispose();
     super.dispose();
   }
 
-  void _claimOffer(BuildContext context, dynamic offer) async {
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final feedProvider =
-        Provider.of<CustomerFeedProvider>(context, listen: false);
+  bool _showCustomerPreviewNotice() {
+    if (!context.read<AuthProvider>().isMerchantAccount) return false;
     final loc = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(loc.isArabic
+            ? 'أنت في وضع المعاينة. سجّل الدخول بحساب عميل لحجز الكوبونات واستخدامها.'
+            : 'You’re in preview mode. Sign in as a customer to claim and use coupons.'),
+      ),
+    );
+    return true;
+  }
 
-    final success = await walletProvider.claimCoupon({
-      'id': offer.id,
-      'title': offer.title,
-      'store_name': offer.storeName,
-      'store_logo_url': offer.storeLogoUrl,
-      'discount': offer.discountBadge,
-      'valid_until': offer.validUntil.toIso8601String().substring(0, 10),
-    });
-
-    if (success) {
-      feedProvider.markOfferClaimed(offer.id);
+  Future<void> _claimOffer(OfferModel offer) async {
+    if (_claimingOfferIds.contains(offer.id) || _showCustomerPreviewNotice()) {
+      return;
     }
+    setState(() => _claimingOfferIds.add(offer.id));
+    final walletProvider = context.read<WalletProvider>();
+    final loc = AppLocalizations.of(context);
+    final success = await walletProvider.claimOffer(offer);
+    if (!mounted) return;
+    setState(() => _claimingOfferIds.remove(offer.id));
+    _syncClaimedOffers();
+    if (!success) unawaited(_refreshExplore());
 
     if (context.mounted) {
       if (success) {
@@ -150,7 +198,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             action: SnackBarAction(
-              label: 'عرض QR',
+              label: loc.isArabic ? 'عرض QR' : 'Show QR',
               textColor: Colors.white,
               onPressed: () => _openQrForOffer(offer),
             ),
@@ -187,7 +235,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
     }
   }
 
-  void _openQrForOffer(dynamic offer) async {
+  Future<void> _openQrForOffer(OfferModel offer) async {
+    if (_showCustomerPreviewNotice()) return;
     final auth = Provider.of<AuthProvider>(context, listen: false);
     final walletProvider = Provider.of<WalletProvider>(context, listen: false);
     final userId = auth.user?.id;
@@ -198,43 +247,36 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
       return;
     }
 
-    if (walletProvider.activeCoupons.isEmpty) {
+    var coupon = walletProvider.activeCouponForOffer(offer);
+    if (coupon == null) {
       await walletProvider.fetchWallet();
+      coupon = walletProvider.activeCouponForOffer(offer);
     }
-
-    final offerIdStr = offer.id.toString();
-    dynamic matchingCoupon;
-    for (var c in walletProvider.activeCoupons) {
-      if (c['id']?.toString() == offerIdStr ||
-          c['coupon_id']?.toString() == offerIdStr ||
-          c['title']?.toString() == offer.title) {
-        matchingCoupon = c;
-        break;
-      }
-    }
-
-    matchingCoupon ??= {
-      'id': offer.id,
-      'coupon_id': offer.id,
-      'title': offer.title,
-      'store': offer.storeName,
-      'store_name': offer.storeName,
-      'discount': offer.discountBadge,
-      'discount_badge': offer.discountBadge,
-    };
 
     if (!mounted) return;
+    if (coupon == null) {
+      final loc = AppLocalizations.of(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            loc.isArabic
+                ? 'هذا الكوبون غير متاح في الكوبونات النشطة.'
+                : 'This coupon is unavailable in your active coupons.',
+          ),
+        ),
+      );
+      return;
+    }
     QrCouponBottomSheet.show(
       context,
-      activeCoupons: walletProvider.activeCoupons.isNotEmpty
-          ? walletProvider.activeCoupons
-          : [matchingCoupon],
+      activeCoupons: walletProvider.activeCoupons,
       userId: userId.toString(),
-      initialCoupon: matchingCoupon,
+      initialCoupon: coupon,
     );
   }
 
   void _openQrModalSheet({dynamic initialCoupon}) {
+    if (_showCustomerPreviewNotice()) return;
     // Show choice: scan merchant QR or view wallet passes
     showModalBottomSheet(
       context: context,
@@ -288,15 +330,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 color: AppColors.primaryAmber,
                 onTap: () {
                   Navigator.pop(ctx);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CustomerScanMerchantScreen(
-                        onExploreOffers: () =>
-                            setState(() => _currentIndex = 0),
-                      ),
-                    ),
-                  );
+                  unawaited(_openCustomerScanner());
                 },
               ),
               const SizedBox(height: 12),
@@ -351,6 +385,45 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openCustomerScanner() async {
+    final wallet = context.read<WalletProvider>();
+    await wallet.fetchWallet();
+    if (!mounted) return;
+    if (wallet.activeCoupons.isEmpty) {
+      final loc = AppLocalizations.of(context);
+      final fetchFailed = wallet.errorMessage != null;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            fetchFailed
+                ? (loc.isArabic
+                    ? 'تعذّر تحميل كوبونات المحفظة. حاول مرة أخرى.'
+                    : 'Could not load wallet coupons. Try again.')
+                : (loc.isArabic
+                    ? 'لا توجد كوبونات نشطة. احجز عرضاً من صفحة استكشف.'
+                    : 'You have no active coupons. Claim a deal in Explore.'),
+          ),
+        ),
+      );
+      if (!fetchFailed && _currentIndex != 0) {
+        setState(() => _currentIndex = 0);
+        unawaited(_refreshExplore());
+      }
+      return;
+    }
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => CustomerScanMerchantScreen(
+          onExploreOffers: () {
+            setState(() => _currentIndex = 0);
+            unawaited(_refreshExplore());
+          },
         ),
       ),
     );
@@ -871,70 +944,127 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
     );
   }
 
-  /// Build a compact "Maps" button that opens the store in Google Maps.
-  Widget _buildMapsButton(Map<dynamic, dynamic> store, dynamic loc) {
-    final lat = store['latitude'] ?? store['lat'];
-    final lng = store['longitude'] ?? store['lng'];
-    final name = (store['store_name'] ?? store['name'] ?? '').toString();
-    final address = (store['address'] ?? '').toString();
+  Future<void> _sortStoresNearMe() async {
+    if (_findingLocation) return;
+    final loc = AppLocalizations.of(context);
+    setState(() => _findingLocation = true);
+    try {
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        throw StateError('Location not available');
+      }
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.medium,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _storeLocation = (
+            latitude: position.latitude,
+            longitude: position.longitude,
+          ));
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(loc.isArabic
+            ? 'الموقع غير متاح. تقدر تبحث باسم المتجر أو المنطقة.'
+            : 'Location unavailable. You can search by store name or area.'),
+      ));
+    } finally {
+      if (mounted) setState(() => _findingLocation = false);
+    }
+  }
 
-    return ElevatedButton.icon(
-      style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.green.shade700,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-      ),
-      onPressed: () async {
-        Uri mapsUri;
-        if (lat != null && lng != null) {
-          final latD = double.tryParse(lat.toString());
-          final lngD = double.tryParse(lng.toString());
-          if (latD != null && lngD != null) {
-            final label = Uri.encodeComponent(name.isNotEmpty ? name : 'Store');
-            mapsUri = Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=$latD,$lngD&query_place_id=$label');
-          } else {
-            final query = Uri.encodeComponent(name.isNotEmpty
-                ? name
-                : address.isNotEmpty
-                    ? address
-                    : 'store');
-            mapsUri = Uri.parse(
-                'https://www.google.com/maps/search/?api=1&query=$query');
-          }
-        } else {
-          final query = Uri.encodeComponent(name.isNotEmpty
-              ? name
-              : address.isNotEmpty
-                  ? address
-                  : 'store');
-          mapsUri = Uri.parse(
-              'https://www.google.com/maps/search/?api=1&query=$query');
-        }
-        try {
-          final messenger = ScaffoldMessenger.of(context);
-          await launchUrl(mapsUri, mode: LaunchMode.externalApplication);
-          messenger.toString(); // keep reference alive
-        } catch (_) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
+  Widget _buildMapsButton(Map store, AppLocalizations loc) {
+    final target = storeCoordinates(store);
+    final address = (store['address'] ?? '').toString().trim();
+    final name = (store['store_name'] ?? store['name'] ?? '').toString().trim();
+    final destination = target == null
+        ? [name, address].where((part) => part.isNotEmpty).join(', ')
+        : '${target.latitude},${target.longitude}';
+    return IconButton(
+      tooltip: loc.isArabic ? 'الاتجاهات' : 'Directions',
+      icon: const Icon(Icons.directions_outlined),
+      onPressed: destination.isEmpty
+          ? null
+          : () async {
+              final uri = Uri.https('www.google.com', '/maps/dir/', {
+                'api': '1',
+                'destination': destination,
+              });
+              try {
+                if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+                  return;
+                }
+              } catch (_) {
+                // Fall through to the same message used when there is no handler.
+              }
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
                 content: Text(loc.isArabic
-                    ? 'تعذر فتح خرائط جوجل'
-                    : 'Could not open Google Maps'),
-                backgroundColor: Colors.red.shade700,
+                    ? 'تعذر فتح الاتجاهات.'
+                    : 'Could not open directions.'),
+              ));
+            },
+    );
+  }
+
+  void _showSavedOffers() {
+    final loc = AppLocalizations.of(context);
+    final saved = context.read<SavedOffersProvider>();
+    unawaited(saved.refresh());
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (context) => Scaffold(
+        appBar: AppBar(
+          title: Text(loc.isArabic ? 'العروض المفضلة' : 'Saved offers'),
+        ),
+        body: Consumer2<CustomerFeedProvider, SavedOffersProvider>(
+          builder: (context, feed, saved, _) {
+            final offers = feed.offers.where((offer) => saved.isSaved(offer.id));
+            return RefreshIndicator(
+              onRefresh: () async {
+                await Future.wait([saved.refresh(), _refreshExplore()]);
+              },
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 740),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    children: [
+                      if (saved.isLoading && offers.isEmpty)
+                        const Center(child: CircularProgressIndicator())
+                      else if (offers.isEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.favorite_border),
+                          title: Text(saved.hasError
+                              ? (loc.isArabic ? 'تعذر تحميل المفضلة' : 'Could not load saved offers')
+                              : (loc.isArabic ? 'ما فيش عروض محفوظة' : 'No saved offers yet')),
+                          subtitle: Text(saved.hasError
+                              ? (loc.isArabic ? 'اسحب للتحديث.' : 'Pull to refresh.')
+                              : (loc.isArabic ? 'اضغط على القلب في أي عرض لحفظه هنا.' : 'Tap the heart on an offer to save it here.')),
+                        ),
+                      for (final offer in offers)
+                        OfferCard(
+                          key: ValueKey(offer.id),
+                          offer: offer,
+                          onClaim: () => _claimOffer(offer),
+                          onShowQr: () => _openQrForOffer(offer),
+                        ),
+                    ],
+                  ),
+                ),
               ),
             );
-          }
-        }
-      },
-      icon: const Icon(Icons.map_rounded, size: 14),
-      label: Text(
-        loc.isArabic ? 'خريطة' : 'Maps',
-        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11.5),
+          },
+        ),
       ),
-    );
+    ));
   }
 
   @override
@@ -1000,51 +1130,23 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     ),
                   ),
                 ),
-                child: Row(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 920),
+                    child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Brand Logo
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                AppColors.primaryAmber,
-                                AppColors.primaryAmberDark
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primaryAmber
-                                    .withValues(alpha: 0.24),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(Icons.local_fire_department_rounded,
-                              color: Colors.white, size: 20),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'CANDELA',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                            color:
-                                isDark ? Colors.white : AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const CandelaBrand(compact: true),
 
                     // Actions: Notifications & Avatar
                     Row(
                       children: [
+                        if (!auth.isMerchantAccount)
+                          IconButton(
+                            tooltip: loc.isArabic ? 'العروض المفضلة' : 'Saved offers',
+                            icon: const Icon(Icons.favorite_border),
+                            onPressed: _showSavedOffers,
+                          ),
                         Consumer<NotificationProvider>(
                           builder: (context, notifProvider, _) {
                             final unread = notifProvider.unreadCount;
@@ -1061,6 +1163,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                             ? Colors.white70
                                             : AppColors.textSecondary),
                                   ),
+                                  tooltip: loc.isArabic ? 'الإشعارات' : 'Notifications',
                                   onPressed: () {
                                     notifProvider.fetchNotifications();
                                     _showCustomerNotifications(context);
@@ -1091,18 +1194,18 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                             );
                           },
                         ),
-                        InkWell(
-                          onTap: () => setState(() => _currentIndex = 4),
-                          borderRadius: BorderRadius.circular(20),
-                          child: CircleAvatar(
+                        IconButton(
+                          tooltip: loc.tr('nav_profile'),
+                          onPressed: () => _selectTab(4),
+                          icon: CircleAvatar(
                             radius: 18,
-                            backgroundColor: AppColors.darkAmberAccent,
+                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
                             child: Text(
                               user?.name.isNotEmpty == true
                                   ? user!.name[0].toUpperCase()
                                   : 'C',
-                              style: const TextStyle(
-                                color: AppColors.darkSlateSurface,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onPrimaryContainer,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                               ),
@@ -1112,6 +1215,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                       ],
                     ),
                   ],
+                    ),
+                  ),
                 ),
               ),
 
@@ -1142,15 +1247,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         ),
         bottomNavigationBar: CustomBottomNavBar(
           currentIndex: _currentIndex,
-          onTap: (index) {
-            if (index == 2) {
-              _openQrModalSheet();
-            } else {
-              setState(() {
-                _currentIndex = index;
-              });
-            }
-          },
+          onTap: _selectTab,
           onQrTap: () => _openQrModalSheet(),
         ),
       ),
@@ -1160,9 +1257,80 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   // ---------------------------------------------------------------------------
   // TAB 0: HOME / EXPLORE (استكشف - Waffarha-style Storefront)
   // ---------------------------------------------------------------------------
-  double _extractDiscountNum(String badge) {
-    final match = RegExp(r'(\d+(?:\.\d+)?)').firstMatch(badge);
-    return match != null ? (double.tryParse(match.group(1)!) ?? 0.0) : 0.0;
+  void _selectTab(int index) {
+    if (index == 2) {
+      _openQrModalSheet();
+      return;
+    }
+    setState(() => _currentIndex = index);
+    if (index == 0) unawaited(_refreshExplore());
+    if (index == 3 && !context.read<AuthProvider>().isMerchantAccount) {
+      unawaited(context.read<WalletProvider>().fetchWallet());
+    }
+  }
+
+  Widget _buildExploreActions(AppLocalizations loc) {
+    final canSave = !context.read<AuthProvider>().isMerchantAccount;
+    return Row(
+      children: [
+        Expanded(
+          child: ActionTile(
+            label: loc.tr('nav_stores'),
+            icon: Icons.near_me_outlined,
+            onTap: () => _selectTab(1),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (canSave) ...[
+          Expanded(
+            child: ActionTile(
+              label: loc.isArabic ? 'المفضلة' : 'Saved',
+              icon: Icons.favorite_border,
+              onTap: _showSavedOffers,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: ActionTile(
+            label: loc.tr('nav_wallet'),
+            icon: Icons.account_balance_wallet_outlined,
+            onTap: () => _selectTab(3),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ActionTile(
+            label: loc.isArabic ? 'مسح الكود' : 'Scan code',
+            icon: Icons.qr_code_scanner,
+            onTap: () => _selectTab(2),
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _searchText(String text) => text
+      .toLowerCase()
+      .replaceAll(RegExp(r'[أإآ]'), 'ا')
+      .replaceAll(RegExp(r'[ـً-ْ]'), '')
+      .replaceAll('ى', 'ي');
+
+  void _showCampaigns() {
+    final loc = AppLocalizations.of(context);
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: Text(loc.tr('exclusive_promos'))),
+        body: Consumer<CustomerFeedProvider>(
+          builder: (_, feed, __) => GridView.extent(
+            maxCrossAxisExtent: 380,
+            mainAxisExtent: 152,
+            padding: const EdgeInsets.all(16),
+            children: feed.filteredCampaigns.map(_buildCampaignCard).toList(),
+          ),
+        ),
+      ),
+    ));
   }
 
   Widget _buildExploreTab() {
@@ -1171,20 +1339,24 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
     return Consumer<CustomerFeedProvider>(
       builder: (context, feedProvider, _) {
-        final offers = feedProvider.filteredOffers.where((o) {
-          if (_exploreSearchQuery.isEmpty) return true;
-          final q = _exploreSearchQuery.toLowerCase();
-          return o.title.toLowerCase().contains(q) ||
-              o.storeName.toLowerCase().contains(q) ||
-              o.category.toLowerCase().contains(q) ||
-              o.description.toLowerCase().contains(q);
+        final search = _searchText(_exploreSearchQuery);
+        final searching = search.isNotEmpty;
+        final offers = feedProvider.filteredOffers.where((offer) {
+          if (!searching) return true;
+          final keywords = _searchText([
+            offer.title,
+            offer.storeName,
+            offer.category,
+            CustomerFeedProvider.normalizeCategory(offer.category),
+            offer.description,
+            offer.branchLocation,
+          ].join(' '));
+          return search.split(RegExp(r'\s+')).every(keywords.contains);
         }).toList();
 
-        // Apply Waffarha-style sorting
         switch (_exploreSort) {
           case 'highest_discount':
-            offers.sort((a, b) => _extractDiscountNum(b.discountBadge)
-                .compareTo(_extractDiscountNum(a.discountBadge)));
+            offers.sort((a, b) => b.percentageSavings.compareTo(a.percentageSavings));
             break;
           case 'lowest_price':
             offers.sort((a, b) {
@@ -1195,29 +1367,25 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
             break;
           case 'ending_soon':
             offers.sort((a, b) => a.validUntil.compareTo(b.validUntil));
-            break;
-          case 'latest':
-          default:
-            break;
         }
 
-        final hotDeals = [...feedProvider.filteredOffers]..sort((a, b) =>
-            _extractDiscountNum(b.discountBadge)
-                .compareTo(_extractDiscountNum(a.discountBadge)));
-        final spotlightDeals = hotDeals.take(5).toList();
-
-        final campaigns = feedProvider.campaigns.where((c) {
-          if (_exploreSearchQuery.isEmpty) return true;
-          final q = _exploreSearchQuery.toLowerCase();
-          return c.title.toLowerCase().contains(q) ||
-              c.storeName.toLowerCase().contains(q);
+        final spotlightDeals = ([...feedProvider.filteredOffers]
+              ..sort((a, b) => b.percentageSavings.compareTo(a.percentageSavings)))
+            .take(5)
+            .toList();
+        final campaigns = feedProvider.filteredCampaigns.where((campaign) {
+          if (!searching) return true;
+          final keywords = _searchText([
+            campaign.title,
+            campaign.storeName,
+            campaign.category,
+          ].join(' '));
+          return search.split(RegExp(r'\s+')).every(keywords.contains);
         }).toList();
 
         return RefreshIndicator(
           onRefresh: () async {
-            await feedProvider.fetchFeedData();
-            await feedProvider.fetchCampaigns();
-            await feedProvider.fetchStores();
+            await Future.wait([_refreshExplore(), feedProvider.fetchStores()]);
           },
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
@@ -1228,105 +1396,70 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // 1. Waffarha-style Top Search Bar
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                      child: Container(
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color:
-                              isDark ? AppColors.darkSlateCard : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.darkSlateBorder
-                                : AppColors.borderGrey,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: TextField(
+                        controller: _exploreSearchController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: loc.isArabic
+                              ? 'ابحث عن مطاعم، كافيهات، عروض وخصومات...'
+                              : loc.tr('search_placeholder'),
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: searching
+                              ? IconButton(
+                                  tooltip: loc.isArabic ? 'مسح البحث' : 'Clear search',
+                                  icon: const Icon(Icons.close_rounded),
+                                  onPressed: () {
+                                    _exploreSearchController.clear();
+                                    setState(() => _exploreSearchQuery = '');
+                                  },
+                                )
+                              : null,
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search_rounded,
-                                color: AppColors.darkAmberAccent, size: 22),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _exploreSearchController,
-                                style: TextStyle(
-                                  color: isDark
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                                  fontSize: 13.5,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: loc.isArabic
-                                      ? 'ابحث عن مطاعم، كافيهات، عروض وخصومات...'
-                                      : loc.tr('search_placeholder'),
-                                  hintStyle: TextStyle(
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : AppColors.textMuted,
-                                    fontSize: 13,
-                                  ),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                                onChanged: (val) {
-                                  setState(() {
-                                    _exploreSearchQuery = val.trim();
-                                  });
-                                },
-                              ),
-                            ),
-                            if (_exploreSearchQuery.isNotEmpty)
-                              IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () {
-                                  _exploreSearchController.clear();
-                                  setState(() {
-                                    _exploreSearchQuery = '';
-                                  });
-                                },
-                              ),
-                          ],
-                        ),
+                        onChanged: (value) => setState(() => _exploreSearchQuery = value.trim()),
                       ),
                     ),
-
-                    // 2. Waffarha Visual Category Icon Bar
-                    CategoryFilterPills(
-                      selectedCategory: feedProvider.selectedCategory,
-                      onCategorySelected: (cat) =>
-                          feedProvider.selectCategory(cat),
+                    if (!searching) ...[
+                      HeroPromoBanner(
+                        onQrPassTap: _openQrModalSheet,
+                        onCampaignTap: (campaign) => _showCampaignCouponsModal(context, campaign),
+                        campaigns: campaigns.take(4).toList(),
+                        featuredOffers: spotlightDeals,
+                        onOfferTap: (offer) => OfferDetailBottomSheet.show(
+                          context,
+                          offer: offer,
+                          onClaim: () => _claimOffer(offer),
+                          onShowQr: () => _openQrForOffer(offer),
+                        ),
+                        autoplay: _currentIndex == 0,
+                      ),
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildExploreActions(loc),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: CategoryPicker(
+                        categories: feedProvider.availableCategories,
+                        selectedCategory: feedProvider.selectedCategory,
+                        onCategorySelected: feedProvider.selectCategory,
+                      ),
                     ),
-                    const SizedBox(height: 10),
-
-                    // 3. Hero Promo Banner
-                    HeroPromoBanner(
-                      onQrPassTap: () => _openQrModalSheet(),
-                      campaigns: campaigns,
-                    ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
 
                     // 4. Hot Deals Spotlight Carousel (عروض اليوم الساخنة)
-                    if (spotlightDeals.isNotEmpty &&
-                        _exploreSearchQuery.isEmpty) ...[
+                    if (spotlightDeals.isNotEmpty && !searching) ...[
                       _buildSectionHeader(
                         loc.isArabic
-                            ? 'عروض اليوم الساخنة 🔥'
-                            : 'Hot Deals Today 🔥',
+                            ? 'عروض مميزة'
+                            : 'Featured offers',
                       ),
                       SizedBox(
-                        height: 256,
+                        height: 256 + 90 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 2),
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1339,8 +1472,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                               width: 245,
                               child: OfferCard(
                                 offer: deal,
+                                isClaiming: _claimingOfferIds.contains(deal.id),
                                 compact: true,
-                                onClaim: () => _claimOffer(context, deal),
+                                onClaim: () => _claimOffer(deal),
                                 onShowQr: () => _openQrForOffer(deal),
                               ),
                             );
@@ -1354,7 +1488,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     if (campaigns.isNotEmpty) ...[
                       _buildSectionHeader(
                         loc.tr('exclusive_promos'),
-                        onSeeAll: () => setState(() => _currentIndex = 1),
+                        onSeeAll: searching ? null : _showCampaigns,
                       ),
                       SizedBox(
                         height: 140,
@@ -1371,16 +1505,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                       const SizedBox(height: 18),
                     ],
 
-                    // 6. All Deals Header + Waffarha Sort Chips & Grid/List Toggle
+                    // Results and display controls
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 16),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            loc.isArabic
-                                ? 'جميع العروض (${offers.length})'
-                                : '${loc.tr('top_offers')} (${offers.length})',
+                            searching
+                                ? (loc.isArabic
+                                    ? 'نتائج البحث (${offers.length})'
+                                    : 'Search results (${offers.length})')
+                                : (loc.isArabic
+                                    ? 'العروض (${offers.length})'
+                                    : 'Offers (${offers.length})'),
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w800,
@@ -1435,7 +1573,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     const SizedBox(height: 14),
 
                     // 7. Offers List or Responsive 2-Column Grid
-                    feedProvider.isLoading
+                    feedProvider.isLoading && feedProvider.offers.isEmpty
                         ? const Center(
                             child: Padding(
                               padding: EdgeInsets.all(40),
@@ -1448,7 +1586,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 child: Container(
                                   padding: const EdgeInsets.all(24),
                                   child: Text(
-                                    loc.tr('no_active_offers'),
+                                    feedProvider.errorMessage != null
+                                        ? (loc.isArabic
+                                            ? 'تعذّر تحميل العروض. اسحب للتحديث.'
+                                            : 'Could not load offers. Pull to refresh.')
+                                        : loc.tr('no_active_offers'),
                                     style: const TextStyle(
                                         color: AppColors.darkTextSecondary,
                                         fontSize: 13),
@@ -1475,16 +1617,20 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                                   : 2,
                                           crossAxisSpacing: 14,
                                           mainAxisSpacing: 14,
-                                          mainAxisExtent: 262,
+                                          mainAxisExtent: 262 +
+                                              75 * (MediaQuery.textScalerOf(ctx).scale(1) - 1).clamp(0, 2),
                                         ),
                                         itemCount: offers.length,
                                         itemBuilder: (context, index) {
                                           final offer = offers[index];
                                           return OfferCard(
                                             offer: offer,
+                                            isClaiming:
+                                                _claimingOfferIds.contains(
+                                              offer.id,
+                                            ),
                                             compact: true,
-                                            onClaim: () =>
-                                                _claimOffer(context, offer),
+                                            onClaim: () => _claimOffer(offer),
                                             onShowQr: () =>
                                                 _openQrForOffer(offer),
                                           );
@@ -1500,8 +1646,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                         final offer = offers[index];
                                         return OfferCard(
                                           offer: offer,
-                                          onClaim: () =>
-                                              _claimOffer(context, offer),
+                                          isClaiming:
+                                              _claimingOfferIds.contains(
+                                            offer.id,
+                                          ),
+                                          onClaim: () => _claimOffer(offer),
                                           onShowQr: () =>
                                               _openQrForOffer(offer),
                                         );
@@ -1653,18 +1802,24 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   Widget _buildNearYouStoresTab() {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     return Consumer<CustomerFeedProvider>(
       builder: (context, feedProvider, _) {
-        final stores = feedProvider.stores.where((store) {
-          if (_storesSearchQuery.isEmpty) return true;
-          final q = _storesSearchQuery.toLowerCase();
-          final name = (store['store_name'] ?? store['name'] ?? '')
-              .toString()
-              .toLowerCase();
-          final addr = (store['address'] ?? '').toString().toLowerCase();
-          return name.contains(q) || addr.contains(q);
+        final search = _searchText(_storesSearchQuery);
+        final matches = feedProvider.stores.whereType<Map>().where((store) {
+          final name = (store['store_name'] ?? store['name'] ?? '').toString();
+          final address = (store['address'] ?? '').toString();
+          final branches = store['branches'];
+          return _searchText(name).contains(search) ||
+              _searchText(address).contains(search) ||
+              (branches is List && branches.whereType<Map>().any((branch) =>
+                  _searchText((branch['address'] ?? '').toString()).contains(search)));
         }).toList();
+        final location = _storeLocation;
+        final stores = location == null
+            ? matches
+            : rankStoresByDistance(matches, location);
 
         return RefreshIndicator(
           onRefresh: () async {
@@ -1680,55 +1835,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppColors.darkAmberAccent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(Icons.storefront_rounded,
-                                  color: AppColors.darkSlateSurface, size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              loc.tr('stores_title'),
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkSlateCard
-                                : AppColors.primaryAmberLight,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${stores.length} ${loc.isArabic ? 'متاجر' : 'stores'}',
-                            style: const TextStyle(
-                              color: AppColors.darkAmberAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                    Text(loc.tr('stores_title'), style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
 
                     // Search Stores Bar
                     Container(
@@ -1791,6 +1899,26 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     ),
                     const SizedBox(height: 16),
 
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: _findingLocation ? null : _sortStoresNearMe,
+                          icon: const Icon(Icons.my_location),
+                          label: Text(_findingLocation
+                              ? (loc.isArabic ? 'نحدد موقعك…' : 'Finding your location…')
+                              : (loc.isArabic ? 'رتّب حسب الأقرب' : 'Sort by nearest')),
+                        ),
+                        if (location != null)
+                          TextButton(
+                            onPressed: () => setState(() => _storeLocation = null),
+                            child: Text(loc.isArabic ? 'عرض كل المتاجر' : 'Default order'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+
                     // Stores Directory List
                     if (feedProvider.isLoadingStores)
                       const Center(
@@ -1829,9 +1957,13 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                         itemBuilder: (context, index) {
                           final store = stores[index];
                           final name =
-                              store['store_name'] ?? store['name'] ?? '';
+                              (store['store_name'] ?? store['name'] ?? '').toString();
+                          final logo = (store['store_logo_url'] ?? store['logo'] ?? '').toString();
                           final address = (store['address'] ?? '').toString();
-                          final distance = store['distance']?.toString();
+                          final kilometers = store['distance_km'] as num?;
+                          final distance = location != null && kilometers != null
+                              ? '${kilometers.toStringAsFixed(1)} ${loc.isArabic ? 'كم' : 'km'}'
+                              : null;
                           final openHours = store['open_hours']?.toString();
                           final rating = store['rating'];
 
@@ -1839,12 +1971,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                               distance != null && distance.isNotEmpty;
                           final hasOpenHours =
                               openHours != null && openHours.isNotEmpty;
+                          final storeId = store['id']?.toString();
                           final storeOffersCount = feedProvider.offers
-                              .where((o) =>
-                                  o.isActive &&
-                                  o.remainingTime > Duration.zero &&
-                                  o.storeName.toLowerCase() ==
-                                      name.toString().toLowerCase())
+                              .where((offer) => storeId != null && offer.storeId == storeId)
                               .length;
 
                           return Container(
@@ -1874,9 +2003,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                   children: [
                                     CircleAvatar(
                                       radius: 24,
-                                      backgroundColor: isDark
-                                          ? AppColors.darkSlateSurface
-                                          : AppColors.primaryAmberLight,
+                                      backgroundColor: colors.primaryContainer,
+                                      foregroundImage: logo.isNotEmpty ? NetworkImage(logo) : null,
+                                      onForegroundImageError: logo.isNotEmpty ? (_, __) {} : null,
                                       child: Text(
                                         name.isNotEmpty
                                             ? name[0].toUpperCase()
@@ -2018,15 +2147,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                     const SizedBox(width: 8),
                                     ElevatedButton.icon(
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            AppColors.darkAmberAccent,
-                                        foregroundColor:
-                                            AppColors.darkSlateSurface,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 6),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                       ),
                                       onPressed: () => _showStoreCouponsModal(
                                           context, store),
@@ -2064,7 +2185,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
   // ---------------------------------------------------------------------------
   Widget _buildWalletTab() {
     final loc = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Consumer<WalletProvider>(
       builder: (context, walletProvider, _) {
@@ -2090,54 +2213,42 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppColors.darkAmberAccent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                  Icons.confirmation_number_rounded,
-                                  color: AppColors.darkSlateSurface,
-                                  size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              loc.tr('wallet_title'),
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.darkAmberAccent
-                                .withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 23,
+                            backgroundColor: colors.primary,
+                            foregroundColor: colors.onPrimary,
+                            child: const Icon(Icons.account_balance_wallet_outlined),
                           ),
-                          child: Text(
-                            '${currentList.length} ${loc.isArabic ? 'كوبون' : 'coupons'}',
-                            style: const TextStyle(
-                              color: AppColors.darkAmberAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(loc.tr('wallet_title'), style: theme.textTheme.headlineSmall?.copyWith(color: colors.onPrimaryContainer)),
+                                Text(
+                                  loc.isArabic
+                                      ? 'كوبونات نشطة: ${walletProvider.activeCoupons.length}'
+                                      : '${walletProvider.activeCoupons.length} active coupons',
+                                  style: TextStyle(color: colors.onPrimaryContainer),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: loc.tr('nav_qr'),
+                            onPressed: _openQrModalSheet,
+                            icon: Icon(Icons.qr_code_scanner, color: colors.onPrimaryContainer),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
 
@@ -2189,14 +2300,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                         child: Center(
                           child: Column(
                             children: [
-                              const Icon(Icons.confirmation_number_outlined,
-                                  color: AppColors.darkTextSecondary, size: 48),
+                              Icon(Icons.confirmation_number_outlined,
+                                  color: colors.onSurfaceVariant, size: 38),
                               const SizedBox(height: 10),
                               Text(
                                 loc.tr('no_coupons_in_tab'),
-                                style: const TextStyle(
-                                    color: AppColors.darkTextSecondary,
-                                    fontSize: 13),
+                                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
                               ),
                             ],
                           ),
@@ -2222,8 +2331,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: isActive
-                                    ? AppColors.darkAmberAccent
-                                        .withValues(alpha: 0.5)
+                                    ? colors.primary.withValues(alpha: 0.35)
                                     : (isDark
                                         ? AppColors.darkSlateBorder
                                         : AppColors.borderGrey),
@@ -2281,7 +2389,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                                 : loc.tr('tab_expired')),
                                         style: TextStyle(
                                           color: isActive
-                                              ? AppColors.successGreen
+                                              ? (isDark ? AppColors.successGreen : const Color(0xFF04654D))
                                               : (isUsed
                                                   ? Colors.grey
                                                   : AppColors.errorRed),
@@ -2312,8 +2420,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                         coupon['expires_at'] != null)
                                       Text(
                                         '${loc.tr('expires_at')} ${coupon['expires'] ?? coupon['expires_at']}',
-                                        style: const TextStyle(
-                                            color: AppColors.darkTextSecondary,
+                                        style: TextStyle(
+                                            color: colors.onSurfaceVariant,
                                             fontSize: 11.5),
                                       )
                                     else
@@ -2321,8 +2429,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                     if (coupon['code'] != null)
                                       Text(
                                         coupon['code'].toString(),
-                                        style: const TextStyle(
-                                          color: AppColors.darkAmberAccent,
+                                        style: TextStyle(
+                                          color: colors.primary,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 13,
                                         ),
@@ -2333,10 +2441,6 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                   const SizedBox(height: 14),
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          AppColors.darkAmberAccent,
-                                      foregroundColor:
-                                          AppColors.darkSlateSurface,
                                       minimumSize: const Size.fromHeight(42),
                                       shape: RoundedRectangleBorder(
                                           borderRadius:
@@ -2371,7 +2475,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
 
   Widget _buildWalletSubTabPill(int tabIndex, String label) {
     final isSelected = _walletSubTab == tabIndex;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     return Expanded(
       child: GestureDetector(
@@ -2379,16 +2483,14 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.darkAmberAccent : Colors.transparent,
+            color: isSelected ? colors.primaryContainer : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
           child: Text(
             label,
             style: TextStyle(
-              color: isSelected
-                  ? AppColors.darkSlateSurface
-                  : (isDark ? Colors.white70 : AppColors.textPrimary),
+              color: isSelected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
@@ -2405,6 +2507,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
     final loc = AppLocalizations.of(context);
     final theme = Provider.of<ThemeProvider>(context);
     final localeProvider = Provider.of<LocaleProvider>(context);
+    final palette = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(
@@ -2420,7 +2523,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSlateCard : Colors.white,
+                  color: palette.primaryContainer,
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                       color: isDark
@@ -2438,15 +2541,15 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                   children: [
                     CircleAvatar(
                       radius: 30,
-                      backgroundColor: AppColors.darkAmberAccent,
+                      backgroundColor: palette.primary,
+                      foregroundColor: palette.onPrimary,
                       child: Text(
                         user?.name.isNotEmpty == true
                             ? user!.name[0].toUpperCase()
                             : 'U',
                         style: const TextStyle(
                             fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkSlateSurface),
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -2462,15 +2565,14 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color:
-                                  isDark ? Colors.white : AppColors.textPrimary,
+                              color: palette.onPrimaryContainer,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             user?.email ?? user?.phone ?? '',
-                            style: const TextStyle(
-                                color: AppColors.darkTextSecondary,
+                            style: TextStyle(
+                                color: palette.onPrimaryContainer,
                                 fontSize: 13),
                           ),
                         ],
@@ -2710,9 +2812,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         return Consumer<CustomerFeedProvider>(
           builder: (context, feedProvider, _) {
             final offers = feedProvider.offers
-                .where((o) =>
-                    o.campaignId == campaign.id ||
-                    o.storeName == campaign.storeName)
+                .where(
+                  (o) =>
+                      o.campaignId == campaign.id ||
+                      (o.couponId != null && o.couponId == campaign.couponId),
+                )
                 .toList();
 
             return Container(
@@ -2765,8 +2869,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 padding: const EdgeInsets.only(bottom: 12),
                                 child: OfferCard(
                                   offer: offer,
+                                  isClaiming: _claimingOfferIds.contains(
+                                    offer.id,
+                                  ),
                                   onClaim: () {
-                                    _claimOffer(context, offer);
+                                    _claimOffer(offer);
                                     Navigator.pop(ctx);
                                   },
                                   onShowQr: () {
@@ -2801,11 +2908,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
         return Consumer<CustomerFeedProvider>(
           builder: (context, feedProvider, _) {
             final storeOffers = feedProvider.offers
-                .where((o) =>
-                    (storeName.isNotEmpty &&
-                        o.storeName.toLowerCase() == storeName.toLowerCase()) ||
-                    (storeId != null &&
-                        (o.id == storeId || o.campaignId == storeId)))
+                .where(
+                  (o) => storeId != null && o.storeId != null
+                      ? o.storeId == storeId
+                      : storeName.isNotEmpty &&
+                          o.storeName.toLowerCase() == storeName.toLowerCase(),
+                )
                 .toList();
 
             return Container(
@@ -2868,9 +2976,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                     ],
                   ),
                   const SizedBox(height: 20),
-                  const Text(
-                    'كوبونات وعروض المتجر المتاحة',
-                    style: TextStyle(
+                  Text(
+                    loc.isArabic ? 'عروض المتجر' : 'Store offers',
+                    style: const TextStyle(
                         color: Colors.white,
                         fontSize: 15,
                         fontWeight: FontWeight.bold),
@@ -2878,10 +2986,10 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                   const SizedBox(height: 12),
                   Expanded(
                     child: storeOffers.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
-                                'لا توجد كوبونات مخصصة لهذا المتجر حالياً.',
-                                style: TextStyle(
+                                loc.isArabic ? 'لا توجد عروض لهذا المتجر حالياً.' : 'This store has no current offers.',
+                                style: const TextStyle(
                                     color: Colors.white60, fontSize: 13)),
                           )
                         : ListView.builder(
@@ -2892,8 +3000,11 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation> {
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: OfferCard(
                                   offer: offer,
+                                  isClaiming: _claimingOfferIds.contains(
+                                    offer.id,
+                                  ),
                                   onClaim: () {
-                                    _claimOffer(context, offer);
+                                    _claimOffer(offer);
                                     Navigator.pop(ctx);
                                   },
                                   onShowQr: () {

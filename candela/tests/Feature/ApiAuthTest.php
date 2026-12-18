@@ -5,7 +5,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Hash;
 
 test('customer registration successfully creates user and returns token', function () {
-    $response = $this->postJson('/api/v1/auth/customer/register', [
+    $response = $this->postJson('/api/v1/auth/register', [
         'name' => 'Alice Customer',
         'email' => 'alice@example.com',
         'phone' => '+1234567890',
@@ -35,7 +35,7 @@ test('customer registration fails when phone is duplicated', function () {
         'phone' => '+1234567890',
     ]);
 
-    $response = $this->postJson('/api/v1/auth/customer/register', [
+    $response = $this->postJson('/api/v1/auth/register', [
         'name' => 'Bob Customer',
         'email' => 'bob@example.com',
         'phone' => '+1234567890',
@@ -54,7 +54,7 @@ test('customer login succeeds with valid credentials', function () {
         'is_active' => true,
     ]);
 
-    $response = $this->postJson('/api/v1/auth/customer/login', [
+    $response = $this->postJson('/api/v1/auth/login', [
         'phone' => '+1987654321',
         'password' => 'secret123',
     ]);
@@ -68,14 +68,14 @@ test('customer login succeeds with valid credentials', function () {
         ]);
 });
 
-test('customer login fails with invalid password or role', function () {
+test('customer login fails with invalid password', function () {
     User::factory()->create([
         'phone' => '+1987654321',
         'password' => Hash::make('secret123'),
         'role' => 'customer',
     ]);
 
-    $response = $this->postJson('/api/v1/auth/customer/login', [
+    $response = $this->postJson('/api/v1/auth/login', [
         'phone' => '+1987654321',
         'password' => 'wrongpassword',
     ]);

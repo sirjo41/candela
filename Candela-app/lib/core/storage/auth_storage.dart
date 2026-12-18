@@ -5,14 +5,22 @@ class AuthStorage {
   static const String _keyUserData = 'candela_user_json';
   static const String _keyRememberMe = 'candela_remember_me';
 
-  static Future<void> saveToken(String token) async {
+  static String? _sessionToken;
+
+  static Future<void> saveToken(String token, {bool persist = true}) async {
+    _sessionToken = persist ? null : token;
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
+    if (persist) {
+      await prefs.setString(_keyToken, token);
+    } else {
+      await prefs.remove(_keyToken);
+      await prefs.remove(_keyUserData);
+    }
   }
 
   static Future<String?> getToken() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyToken);
+    return _sessionToken ?? prefs.getString(_keyToken);
   }
 
   static Future<void> saveUserData(String jsonString) async {
@@ -36,6 +44,7 @@ class AuthStorage {
   }
 
   static Future<void> clearToken() async {
+    _sessionToken = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
   }
@@ -45,6 +54,7 @@ class AuthStorage {
   }
 
   static Future<void> clearSession() async {
+    _sessionToken = null;
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keyToken);
     await prefs.remove(_keyUserData);

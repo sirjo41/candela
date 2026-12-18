@@ -2,6 +2,7 @@
 class MerchantOfferForm {
   String title;
   String description;
+  String terms;
   String category;
   int? campaignId;
   String? campaignTitle;
@@ -18,6 +19,7 @@ class MerchantOfferForm {
   MerchantOfferForm({
     this.title = '',
     this.description = '',
+    this.terms = '',
     this.category = 'المطاعم',
     this.campaignId,
     this.campaignTitle,
@@ -77,6 +79,7 @@ class MerchantOfferForm {
     final Map<String, dynamic> payload = {
       'title': title.trim(),
       'description': description.trim(),
+      if (terms.trim().isNotEmpty) 'terms': terms.trim(),
       'category': category,
       'discount_type': discountType,
       'discount_value': discountValue,

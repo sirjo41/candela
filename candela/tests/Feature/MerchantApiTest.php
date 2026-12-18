@@ -2,7 +2,6 @@
 
 use App\Models\Branch;
 use App\Models\Campaign;
-use App\Models\ClaimedCoupon;
 use App\Models\Coupon;
 use App\Models\Redemption;
 use App\Models\Store;
@@ -30,8 +29,10 @@ test('customer can view stores list', function () {
 test('customer can claim campaign coupon and access wallet', function () {
     $customer = User::factory()->create(['role' => 'customer', 'is_active' => true]);
     $store = Store::factory()->create();
+    $campaign = Campaign::factory()->create();
     $coupon = Coupon::create([
         'store_id' => $store->id,
+        'campaign_id' => $campaign->id,
         'title' => '20% Off Coffee',
         'code' => 'COFFEE20',
         'discount_type' => 'percentage',
@@ -42,7 +43,7 @@ test('customer can claim campaign coupon and access wallet', function () {
 
     // Claim coupon via POST /api/v1/customer/campaigns/{id}/claim
     $response = $this->actingAs($customer)
-        ->postJson("/api/v1/customer/campaigns/{$coupon->id}/claim");
+        ->postJson("/api/v1/customer/campaigns/{$campaign->id}/claim");
 
     $response->assertCreated()
         ->assertJsonPath('claimed_coupon.coupon_id', $coupon->id);

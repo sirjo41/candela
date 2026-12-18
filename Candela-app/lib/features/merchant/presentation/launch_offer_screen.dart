@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
-import '../../../../core/theme/app_colors.dart';
-import '../../../../core/utils/currency_formatter.dart';
+import '../../../core/theme/app_colors.dart';
+import '../../../core/utils/currency_formatter.dart';
 import '../models/merchant_offer_form.dart';
 import '../providers/merchant_provider.dart';
+import 'merchant_subscription_screen.dart';
 import 'widgets/live_offer_preview_card.dart';
+import 'widgets/offer_image_field.dart';
 
 /// Launch New Offer Form Screen matching reference screenshot IMG-20260725-WA0014.jpg
 /// Includes live preview card, category selector, branch checkboxes, price inputs & creation fee badge in RTL mode.
@@ -19,6 +22,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
   final _formKey = GlobalKey<FormState>();
   final MerchantOfferForm _form = MerchantOfferForm();
   bool _showPreview = false;
+  XFile? _image;
 
   final TextEditingController _titleController = TextEditingController();
   final TextEditingController _descriptionController = TextEditingController();
@@ -38,6 +42,8 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
     'الرياضة',
     'أطفال',
     'سفر',
+    'الترفيه',
+    'الصحة',
     'سيارات',
   ];
 
@@ -61,7 +67,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       if (!mounted) return;
       final merchant = Provider.of<MerchantProvider>(context, listen: false);
       setState(() {
-        _form.creationFee = merchant.creationFeeRate;
+        _form.creationFee = merchant.offerCreationFee;
         _form.redemptionFee = merchant.redemptionFeeRate;
       });
     });
@@ -109,7 +115,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
     if (!_formKey.currentState!.validate()) return;
 
     final merchant = Provider.of<MerchantProvider>(context, listen: false);
-    final success = await merchant.createOffer(_form);
+    final success = await merchant.createOffer(_form, image: _image);
 
     if (!mounted) return;
 
@@ -137,6 +143,10 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       if (Navigator.canPop(context)) {
         Navigator.pop(context);
       }
+    } else if (merchant.requiresWalletFunding) {
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(builder: (_) => const MerchantSubscriptionScreen()),
+      );
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -157,6 +167,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
   @override
   Widget build(BuildContext context) {
     final merchant = Provider.of<MerchantProvider>(context);
+    final colors = Theme.of(context).colorScheme;
     final screenWidth = MediaQuery.of(context).size.width;
     final isSmallScreen = screenWidth < 400;
     final formPadding = isSmallScreen ? 14.0 : 20.0;
@@ -165,19 +176,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: AppColors.darkSlate,
-          surfaceTintColor: Colors.transparent,
-          title: Text(
-            'إطلاق عرض جديد',
-            style: TextStyle(
-                color: AppColors.darkSlate,
-                fontWeight: FontWeight.bold,
-                fontSize: isSmallScreen ? 16 : 19),
-          ),
-          elevation: 0,
-        ),
+        appBar: AppBar(title: const Text('إطلاق عرض جديد')),
         body: SingleChildScrollView(
           padding: EdgeInsets.all(formPadding),
           child: Center(
@@ -232,15 +231,14 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                     const SizedBox(height: 20),
 
                     // 2. Form Inputs Header
-                    const Text(
-                      'بيانات العرض',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                        color: AppColors.darkSlate,
-                      ),
-                    ),
+                    Text('بيانات العرض', style: Theme.of(context).textTheme.titleLarge),
                     const SizedBox(height: 14),
+
+                    OfferImageField(
+                      enabled: !merchant.isLoading,
+                      onChanged: (image) => _image = image,
+                    ),
+                    const SizedBox(height: 12),
 
                     // Offer Title Input
                     TextFormField(
@@ -248,7 +246,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                       decoration: const InputDecoration(
                         labelText: 'عنوان العرض',
                         prefixIcon: Icon(Icons.title_rounded,
-                            color: AppColors.darkSlate),
+                            ),
                       ),
                       validator: (v) => v == null || v.trim().isEmpty
                           ? 'يرجى إدخال عنوان العرض'
@@ -268,14 +266,14 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                             padding: const EdgeInsets.only(left: 6),
                             child: ActionChip(
                               backgroundColor:
-                                  AppColors.darkSlate.withValues(alpha: 0.06),
+                                  colors.primaryContainer,
                               side:
                                   const BorderSide(color: AppColors.borderGrey),
                               label: Text(preset,
                                   style: TextStyle(
                                       fontSize: isSmallScreen ? 10 : 11,
                                       fontWeight: FontWeight.w600,
-                                      color: AppColors.darkSlate)),
+                                      color: colors.onSurface)),
                               onPressed: () {
                                 _titleController.text = preset;
                               },
@@ -291,9 +289,19 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                       controller: _descriptionController,
                       maxLines: 2,
                       decoration: const InputDecoration(
-                        labelText: 'تفاصيل وشروط العرض',
+                        labelText: 'تفاصيل العرض',
                         prefixIcon: Icon(Icons.description_outlined,
-                            color: AppColors.darkSlate),
+                            ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+
+                    TextFormField(
+                      onChanged: (terms) => _form.terms = terms,
+                      maxLines: 2,
+                      decoration: const InputDecoration(
+                        labelText: 'شروط العرض (اختياري)',
+                        prefixIcon: Icon(Icons.rule_outlined),
                       ),
                     ),
                     const SizedBox(height: 16),
@@ -304,7 +312,7 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                       decoration: const InputDecoration(
                         labelText: 'القسم الرئيسي للعرض',
                         prefixIcon: Icon(Icons.category_outlined,
-                            color: AppColors.darkSlate),
+                            ),
                       ),
                       items: _availableCategories.map((cat) {
                         return DropdownMenuItem(
@@ -324,91 +332,19 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                     ),
                     const SizedBox(height: 20),
 
-                    // Discount Type Choice Header (Percentage vs Fixed Price)
-                    const Text(
-                      'نوع الخصم والتخفيض:',
-                      style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: AppColors.darkSlate),
-                    ),
+                    Text('نوع الخصم', style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: 8),
-
-                    Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: AppColors.borderGrey),
-                      ),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _form.discountType = 'percentage';
-                                  _updateFormState();
-                                });
-                              },
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: _form.discountType == 'percentage'
-                                      ? AppColors.copperOrange
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'نسبة مئوية (%)',
-                                    style: TextStyle(
-                                      color: _form.discountType == 'percentage'
-                                          ? Colors.white
-                                          : AppColors.darkSlate,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Expanded(
-                            child: GestureDetector(
-                              onTap: () {
-                                setState(() {
-                                  _form.discountType = 'fixed';
-                                  _updateFormState();
-                                });
-                              },
-                              child: Container(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 10),
-                                decoration: BoxDecoration(
-                                  color: _form.discountType == 'fixed'
-                                      ? AppColors.copperOrange
-                                      : Colors.transparent,
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: Center(
-                                  child: Text(
-                                    'مبلغ ثابت (د.ل)',
-                                    style: TextStyle(
-                                      color: _form.discountType == 'fixed'
-                                          ? Colors.white
-                                          : AppColors.darkSlate,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 13,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                    SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment(value: 'percentage', label: Text('نسبة مئوية (%)')),
+                        ButtonSegment(value: 'fixed', label: Text('مبلغ ثابت (د.ل)')),
+                      ],
+                      selected: {_form.discountType},
+                      onSelectionChanged: (selection) {
+                        _form.discountType = selection.single;
+                        _updateFormState();
+                      },
                     ),
                     const SizedBox(height: 14),
 
@@ -475,85 +411,23 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                       decoration: const InputDecoration(
                         labelText: 'الفرع (اختياري)',
                         prefixIcon: Icon(Icons.store_mall_directory_outlined,
-                            color: AppColors.darkSlate),
+                            ),
                       ),
                     ),
                     const SizedBox(height: 20),
 
-                    // Date Expiry Picker
-                    InkWell(
-                      onTap: () => _selectExpiryDate(context),
-                      borderRadius: BorderRadius.circular(12),
-                      child: Container(
-                        padding: EdgeInsets.symmetric(
-                            horizontal: isSmallScreen ? 12 : 16, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: AppColors.borderGrey),
+                    Card(
+                      child: ListTile(
+                        onTap: () => _selectExpiryDate(context),
+                        leading: Icon(Icons.calendar_today_outlined, color: colors.primary),
+                        title: const Text('تاريخ انتهاء صلاحية العرض'),
+                        subtitle: Text(
+                          MaterialLocalizations.of(context).formatMediumDate(_form.endDate),
                         ),
-                        child: isSmallScreen
-                            ? Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Row(
-                                    children: [
-                                      Icon(Icons.calendar_today_rounded,
-                                          color: AppColors.darkSlate, size: 18),
-                                      SizedBox(width: 10),
-                                      Expanded(
-                                        child: Text(
-                                          'تاريخ انتهاء صلاحية العرض',
-                                          style: TextStyle(
-                                              fontWeight: FontWeight.w600,
-                                              fontSize: 13),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Align(
-                                    alignment: AlignmentDirectional.centerEnd,
-                                    child: Text(
-                                      '${_form.endDate.year}-${_form.endDate.month.toString().padLeft(2, '0')}-${_form.endDate.day.toString().padLeft(2, '0')}',
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                        color: AppColors.primaryAmberDark,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  const Row(
-                                    children: [
-                                      Icon(Icons.calendar_today_rounded,
-                                          color: AppColors.darkSlate, size: 18),
-                                      SizedBox(width: 10),
-                                      Text(
-                                        'تاريخ انتهاء صلاحية العرض',
-                                        style: TextStyle(
-                                            fontWeight: FontWeight.w600,
-                                            fontSize: 14),
-                                      ),
-                                    ],
-                                  ),
-                                  Text(
-                                    '${_form.endDate.year}-${_form.endDate.month.toString().padLeft(2, '0')}-${_form.endDate.day.toString().padLeft(2, '0')}',
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      color: AppColors.primaryAmberDark,
-                                    ),
-                                  ),
-                                ],
-                              ),
+                        trailing: const Icon(Icons.edit_calendar_outlined),
                       ),
                     ),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 16),
 
                     // Creation Fee Notice Badge
                     Container(
@@ -601,13 +475,11 @@ class _LaunchOfferScreenState extends State<LaunchOfferScreen> {
                                 color: AppColors.primaryAmber))
                         : ElevatedButton(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: AppColors.primaryAmber,
-                              foregroundColor: AppColors.darkSlate,
                               minimumSize: const Size.fromHeight(52),
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(14)),
                             ),
-                            onPressed: _submitOffer,
+                            onPressed: merchant.isLoading ? null : _submitOffer,
                             child: const Text(
                               'إطلاق العرض',
                               style: TextStyle(

@@ -12,8 +12,10 @@ use App\Models\Store;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 
 class CustomerController extends Controller
 {
@@ -25,7 +27,8 @@ class CustomerController extends Controller
         if (str_starts_with($logo, 'http://') || str_starts_with($logo, 'https://')) {
             return $logo;
         }
-        return asset('storage/' . ltrim($logo, '/'));
+
+        return asset('storage/'.ltrim($logo, '/'));
     }
 
     private function formatCouponDiscount(?Coupon $coupon): ?string
@@ -109,7 +112,7 @@ class CustomerController extends Controller
                 'address' => $address,
                 'latitude' => $primaryBranch?->latitude ?? $store->latitude,
                 'longitude' => $primaryBranch?->longitude ?? $store->longitude,
-                'distance' => $distanceKm !== null ? number_format((float) $distanceKm, 1) . ' km away' : null,
+                'distance' => $distanceKm !== null ? number_format((float) $distanceKm, 1).' km away' : null,
                 'distance_km' => $distanceKm !== null ? round((float) $distanceKm, 2) : null,
                 'open_hours' => $primaryBranch?->open_hours ?? $store->open_hours ?? null,
                 'rating' => $store->rating,
@@ -143,13 +146,19 @@ class CustomerController extends Controller
             return response()->json(['message' => 'Unauthenticated'], 401);
         }
 
+        $coupon = Coupon::available()->withRemainingUses()->findOrFail($couponId);
+        ClaimedCoupon::where('user_id', $user->id)
+            ->where('coupon_id', $coupon->id)
+            ->where('status', 'claimed')
+            ->firstOrFail();
+
         $now = now()->timestamp;
         $secretKey = config('app.key', 'CandelaSmartAntiFraudSecretKey2026');
         $nonce = bin2hex(random_bytes(4));
-        
+
         $rawString = "coupon:{$couponId}|user:{$user->id}|time:{$now}|nonce:{$nonce}";
         $hmacHash = hash_hmac('sha256', $rawString, $secretKey);
-        
+
         $qrPayload = json_encode([
             'coupon_id' => $couponId,
             'user_id' => $user->id,
@@ -239,7 +248,7 @@ class CustomerController extends Controller
         $now = now();
 
         $claimedCoupons = ClaimedCoupon::query()
-            ->with(['coupon.store', 'coupon.campaign'])
+            ->with(['coupon.store', 'coupon.campaign', 'coupon.offer'])
             ->where('user_id', $user->id)
             ->latest('claimed_at')
             ->get();
@@ -254,8 +263,9 @@ class CustomerController extends Controller
                 continue;
             }
 
-            $isRedeemed = $claimed->status === 'redeemed' || $coupon->status === 'redeemed' || $claimed->redeemed_at !== null || $coupon->redeemed_at !== null;
-            $isExpired = $claimed->status === 'expired' || $coupon->status === 'expired' || ($coupon->expires_at && \Illuminate\Support\Carbon::parse($coupon->expires_at)->isPast());
+            $isRedeemed = in_array($claimed->status, ['redeemed', 'used'], true) || $claimed->redeemed_at !== null || $coupon->isRedeemed();
+            $isExpired = $claimed->status === 'expired' || $coupon->isExpired() || ! $coupon->is_active || ! $coupon->hasRemainingUses()
+                || ($coupon->offer_id && (! $coupon->offer?->is_active || $coupon->offer->valid_until?->isPast()));
             $store = $coupon->store;
             $logoUrl = $this->formatLogoUrl($store?->logo);
             $storeName = $store?->name;
@@ -264,6 +274,7 @@ class CustomerController extends Controller
             $formattedItem = [
                 'id' => $claimed->id,
                 'coupon_id' => $coupon->id,
+                'offer_id' => $coupon->offer_id,
                 'store_id' => $coupon->store_id,
                 'code' => $coupon->code,
                 'title' => $coupon->title,
@@ -275,10 +286,10 @@ class CustomerController extends Controller
                 'discount_type' => $coupon->discount_type,
                 'discount_value' => $coupon->discount_value !== null ? (float) $coupon->discount_value : null,
                 'status' => $isRedeemed ? 'used' : ($isExpired ? 'expired' : 'active'),
-                'expires' => $coupon->expires_at ? \Illuminate\Support\Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
-                'expires_at' => $coupon->expires_at ? \Illuminate\Support\Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
-                'claimed_at' => $claimed->claimed_at ? \Illuminate\Support\Carbon::parse($claimed->claimed_at)->format('Y-m-d H:i') : null,
-                'redeemed_at' => $coupon->redeemed_at ?? $claimed->redeemed_at,
+                'expires' => $coupon->expires_at ? Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
+                'expires_at' => $coupon->expires_at ? Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
+                'claimed_at' => $claimed->claimed_at ? Carbon::parse($claimed->claimed_at)->format('Y-m-d H:i') : null,
+                'redeemed_at' => $claimed->redeemed_at ?? ($coupon->isSharedOfferCoupon() ? null : $coupon->redeemed_at),
             ];
 
             if ($isRedeemed) {
@@ -322,23 +333,19 @@ class CustomerController extends Controller
      */
     public function campaigns(Request $request): JsonResponse
     {
-        $now = now();
         $user = $request->user('sanctum') ?? $request->user();
 
-        $userClaimedCouponIds = [];
-        if ($user) {
-            $userClaimedCouponIds = ClaimedCoupon::where('user_id', $user->id)->pluck('coupon_id')->toArray();
-        }
+        $userClaimedCouponIds = $user
+            ? ClaimedCoupon::where('user_id', $user->id)->pluck('coupon_id')->all()
+            : [];
 
+        $availableCoupons = fn ($query) => $query->available()->withRemainingUses();
         $campaigns = Campaign::query()
-            ->with(['coupons.store.merchants'])
-            ->where('is_active', true)
-            ->where(function ($q) use ($now) {
-                $q->whereNull('start_date')->orWhere('start_date', '<=', $now);
-            })
-            ->where(function ($q) use ($now) {
-                $q->whereNull('end_date')->orWhere('end_date', '>=', $now);
-            })
+            ->active()
+            ->where(fn ($query) => $query
+                ->whereDoesntHave('coupons', fn ($coupons) => $coupons->withTrashed())
+                ->orWhereHas('coupons', $availableCoupons))
+            ->with(['coupons' => fn ($query) => $availableCoupons($query)->with(['store', 'offer'])->orderBy('id')])
             ->get();
 
         $data = $campaigns->map(function ($campaign) use ($userClaimedCouponIds) {
@@ -350,9 +357,9 @@ class CustomerController extends Controller
             $discount = $this->formatCouponDiscount($primaryCoupon);
 
             $validUntil = $campaign->end_date
-                ? \Illuminate\Support\Carbon::parse($campaign->end_date)->format('Y-m-d')
+                ? Carbon::parse($campaign->end_date)->format('Y-m-d')
                 : ($primaryCoupon && $primaryCoupon->expires_at
-                    ? \Illuminate\Support\Carbon::parse($primaryCoupon->expires_at)->format('Y-m-d')
+                    ? Carbon::parse($primaryCoupon->expires_at)->format('Y-m-d')
                     : null);
 
             return [
@@ -367,6 +374,8 @@ class CustomerController extends Controller
                 'valid_until' => $validUntil,
                 'expires_at' => $validUntil,
                 'image_color' => 0xFF1E3A8A,
+                'banner_image_url' => $this->formatLogoUrl($campaign->banner_image ?: $primaryCoupon?->offer?->banner_image),
+                'category' => $primaryCoupon?->offer?->category,
                 'claimed' => $isClaimed,
                 'is_claimed' => $isClaimed,
             ];
@@ -382,15 +391,7 @@ class CustomerController extends Controller
      */
     public function coupons(Request $request): JsonResponse
     {
-        $now = now();
-
-        $query = Coupon::query()
-            ->with(['store', 'campaign'])
-            ->where('is_active', true)
-            ->where('expires_at', '>', $now)
-            ->where(function ($q) {
-                $q->whereNull('max_uses')->orWhereColumn('uses_count', '<', 'max_uses');
-            });
+        $query = Coupon::query()->with('store')->available()->withRemainingUses();
 
         if ($storeId = $request->query('store_id') ?? $request->query('store')) {
             $query->where('store_id', $storeId);
@@ -403,7 +404,7 @@ class CustomerController extends Controller
         if ($location = $request->query('location')) {
             $query->whereHas('store.branches', function ($bq) use ($location) {
                 $bq->where('address', 'like', "%{$location}%")
-                   ->orWhere('name', 'like', "%{$location}%");
+                    ->orWhere('name', 'like', "%{$location}%");
             });
         }
 
@@ -412,6 +413,7 @@ class CustomerController extends Controller
         return response()->json([
             'data' => $coupons->map(function ($coupon) {
                 $store = $coupon->store;
+
                 return [
                     'id' => $coupon->id,
                     'code' => $coupon->code,
@@ -421,101 +423,107 @@ class CustomerController extends Controller
                     'store_id' => $coupon->store_id,
                     'store_name' => $store?->name,
                     'store_logo_url' => $this->formatLogoUrl($store?->logo),
-                    'expires_at' => $coupon->expires_at ? \Illuminate\Support\Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
+                    'expires_at' => $coupon->expires_at ? Carbon::parse($coupon->expires_at)->format('Y-m-d') : null,
                 ];
             }),
         ]);
     }
 
-    /**
-     * Claim/save a coupon or campaign to customer's wallet.
-     * Enforces strict limit of 1 claim per customer per coupon/offer.
-     */
-    public function claim(Request $request, int $id): JsonResponse
+    public function claimCoupon(Request $request, int $id): JsonResponse
     {
-        $user = $request->user();
-        if (! $user) {
-            return response()->json(['message' => 'Unauthenticated'], 401);
-        }
+        return DB::transaction(function () use ($request, $id) {
+            $coupon = Coupon::query()->available()->lockForUpdate()->findOrFail($id);
 
-        $coupon = Coupon::with('store')->find($id);
+            return $this->saveClaim($request->user(), $coupon);
+        }, 3);
+    }
 
-        if (! $coupon) {
-            $campaign = Campaign::with('coupons.store')->find($id);
-            if ($campaign && $campaign->coupons->isNotEmpty()) {
-                $coupon = $campaign->coupons->first();
+    public function claimCampaign(Request $request, int $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $campaign = Campaign::query()->active()->findOrFail($id);
+            $coupon = $campaign->coupons()->available()->withRemainingUses()->orderBy('id')->lockForUpdate()->firstOrFail();
+
+            return $this->saveClaim($request->user(), $coupon);
+        }, 3);
+    }
+
+    public function claimOffer(Request $request, int $id): JsonResponse
+    {
+        return DB::transaction(function () use ($request, $id) {
+            $offer = Offer::query()->discoverable()->lockForUpdate()->findOrFail($id);
+            $coupons = $offer->coupons();
+            $coupon = $coupons->available()->orderBy('id')->lockForUpdate()->first();
+
+            if (! $coupon && ! $offer->coupons()->withTrashed()->exists()) {
+                $coupon = $offer->coupons()->create([
+                    'store_id' => $offer->store_id,
+                    'title' => $offer->title,
+                    'code' => 'CPN-'.$offer->id.'-'.Str::upper(Str::random(8)),
+                    'discount_type' => 'percentage',
+                    'discount_value' => $offer->discount_rate ?? 0,
+                    'redemption_fee' => $offer->redemption_fee,
+                    'expires_at' => $offer->valid_until,
+                    'is_active' => true,
+                ]);
             }
-        }
 
-        if (! $coupon) {
-            $offer = Offer::with('store')->find($id);
-            if ($offer) {
-                $coupon = Coupon::where('offer_id', $offer->id)->first();
-                if (! $coupon) {
-                    $coupon = Coupon::create([
-                        'store_id' => $offer->store_id,
-                        'offer_id' => $offer->id,
-                        'title' => $offer->title,
-                        'code' => 'CPN-' . $offer->id . '-' . strtoupper(substr(md5(uniqid()), 0, 4)),
-                        'discount_type' => 'percentage',
-                        'discount_value' => $offer->discount_rate ?? 20.00,
-                        'redemption_fee' => $offer->redemption_fee ?? 5.00,
-                        'expires_at' => $offer->valid_until ?? now()->addDays(30),
-                        'is_active' => true,
-                    ]);
-                    $coupon->load('store');
-                }
+            if (! $coupon) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'العرض أو الكوبون غير متاح.',
+                    'error_code' => 'RESOURCE_NOT_FOUND',
+                ], 404);
             }
-        }
 
-        if (! $coupon) {
+            return $this->saveClaim($request->user(), $coupon);
+        }, 3);
+    }
+
+    private function saveClaim(User $user, Coupon $coupon): JsonResponse
+    {
+        if ($coupon->user_id !== null && $coupon->user_id !== $user->id) {
             return response()->json([
                 'success' => false,
-                'message' => 'العرض أو الكوبون غير موجود.',
-                'error_code' => 'RESOURCE_NOT_FOUND',
-            ], 404);
+                'message' => 'هذا الكوبون غير متاح لحسابك.',
+                'error_code' => 'COUPON_NOT_AVAILABLE',
+            ], 403);
         }
 
-        // Check if user already claimed this coupon or offer
-        $existingClaim = ClaimedCoupon::where('user_id', $user->id)
-            ->where(function ($q) use ($coupon) {
-                $q->where('coupon_id', $coupon->id);
+        $claimed = ClaimedCoupon::query()
+            ->where('user_id', $user->id)
+            ->where(function ($query) use ($coupon) {
+                $query->where('coupon_id', $coupon->id);
+
                 if ($coupon->offer_id) {
-                    $q->orWhereHas('coupon', fn ($cq) => $cq->where('offer_id', $coupon->offer_id));
+                    $query->orWhereHas('coupon', fn ($linkedCoupon) => $linkedCoupon->where('offer_id', $coupon->offer_id));
                 }
             })
             ->first();
 
-        if ($existingClaim) {
-            return response()->json([
-                'success' => false,
-                'message' => 'لقد قمت بحجز هذا الكوبون مسبقاً (مسموح بحجز واحد فقط لكل عميل).',
-                'error_code' => 'ALREADY_CLAIMED',
-                'is_claimed' => true,
-                'claimed' => true,
-            ], 400);
+        if (! $claimed) {
+            if (! $coupon->hasRemainingUses()) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'بلغ الكوبون الحد الأقصى للاستخدام.',
+                    'error_code' => 'MAX_USES_REACHED',
+                ], 422);
+            }
+
+            $claimed = ClaimedCoupon::create([
+                'user_id' => $user->id,
+                'coupon_id' => $coupon->id,
+                'status' => 'claimed',
+                'claimed_at' => now(),
+            ]);
         }
 
-        if ($coupon->max_uses !== null && $coupon->uses_count >= $coupon->max_uses) {
-            return response()->json([
-                'message' => 'Coupon has reached maximum redemptions',
-                'error_code' => 'MAX_USES_REACHED',
-            ], 422);
+        if ($claimed->coupon_id !== $coupon->id) {
+            $coupon = $claimed->coupon;
         }
-
-        $claimed = ClaimedCoupon::create([
-            'user_id' => $user->id,
-            'coupon_id' => $coupon->id,
-            'status' => 'claimed',
-            'claimed_at' => now(),
-        ]);
-
-        $coupon->increment('uses_count');
 
         $store = $coupon->store;
-        $logoUrl = $this->formatLogoUrl($store?->logo);
-        $storeName = $store?->name;
-        $expiresFormatted = $coupon->expires_at ? \Illuminate\Support\Carbon::parse($coupon->expires_at)->format('Y-m-d') : null;
+        $expires = $coupon->expires_at?->format('Y-m-d');
         $discount = $this->formatCouponDiscount($coupon);
 
         return response()->json([
@@ -525,26 +533,27 @@ class CustomerController extends Controller
             'claimed' => true,
             'claimed_coupon' => [
                 'id' => $claimed->id,
-                'coupon_id' => $claimed->coupon_id,
+                'coupon_id' => $coupon->id,
+                'offer_id' => $coupon->offer_id,
                 'code' => $coupon->code,
                 'title' => $coupon->title,
-                'store' => $storeName,
-                'store_name' => $storeName,
+                'store' => $store?->name,
+                'store_name' => $store?->name,
                 'store_id' => $coupon->store_id,
-                'store_logo_url' => $logoUrl,
+                'store_logo_url' => $this->formatLogoUrl($store?->logo),
                 'discount' => $discount,
                 'discount_badge' => $discount,
-                'status' => 'claimed',
-                'expires' => $expiresFormatted,
-                'expires_at' => $expiresFormatted,
-                'claimed_at' => now()->format('Y-m-d H:i'),
+                'status' => $claimed->status,
+                'expires' => $expires,
+                'expires_at' => $expires,
+                'claimed_at' => $claimed->claimed_at?->format('Y-m-d H:i'),
                 'coupon' => [
                     'id' => $coupon->id,
                     'title' => $coupon->title,
                     'code' => $coupon->code,
                 ],
             ],
-        ], 201);
+        ], $claimed->wasRecentlyCreated ? 201 : 200);
     }
 
     /**
@@ -562,24 +571,38 @@ class CustomerController extends Controller
 
         $validated = $request->validate([
             'store_qr_data' => ['required', 'string'],
-            'coupon_id'     => ['required', 'integer'],
+            'coupon_id' => ['required', 'integer'],
         ]);
 
         // 1. Decode and validate the merchant Store QR payload
         $storePayload = json_decode(base64_decode($validated['store_qr_data']), true);
         if (! is_array($storePayload) || ($storePayload['type'] ?? '') !== 'store' || empty($storePayload['store_id'])) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'رمز QR للمتجر غير صالح أو تالف.',
+                'success' => false,
+                'message' => 'رمز QR للمتجر غير صالح أو تالف.',
                 'error_code' => 'INVALID_STORE_QR',
             ], 422);
         }
 
-        $store = Store::find($storePayload['store_id']);
+        $storeId = (int) $storePayload['store_id'];
+        $issuedAt = (int) ($storePayload['issued_at'] ?? 0);
+        $token = $storePayload['token'] ?? null;
+        $secret = config('app.key');
+
+        if ($issuedAt <= 0 || ! is_string($token) || ! is_string($secret)
+            || ! hash_equals(hash_hmac('sha256', "STORE:{$storeId}:{$issuedAt}", $secret), $token)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'رمز QR للمتجر غير صالح أو تالف.',
+                'error_code' => 'INVALID_STORE_QR',
+            ], 422);
+        }
+
+        $store = Store::where('is_active', true)->find($storeId);
         if (! $store) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'المتجر غير موجود أو غير نشط.',
+                'success' => false,
+                'message' => 'المتجر غير موجود أو غير نشط.',
                 'error_code' => 'STORE_NOT_FOUND',
             ], 404);
         }
@@ -588,8 +611,8 @@ class CustomerController extends Controller
         $coupon = Coupon::with(['store', 'offer'])->find($validated['coupon_id']);
         if (! $coupon) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'الكوبون غير موجود.',
+                'success' => false,
+                'message' => 'الكوبون غير موجود.',
                 'error_code' => 'COUPON_NOT_FOUND',
             ], 404);
         }
@@ -600,25 +623,25 @@ class CustomerController extends Controller
 
         if (! $claimed) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'هذا الكوبون غير موجود في محفظتك.',
+                'success' => false,
+                'message' => 'هذا الكوبون غير موجود في محفظتك.',
                 'error_code' => 'NOT_IN_WALLET',
             ], 403);
         }
 
         if ($claimed->status === 'redeemed' || $coupon->isRedeemed()) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'هذا الكوبون تم استخدامه مسبقاً.',
+                'success' => false,
+                'message' => 'هذا الكوبون تم استخدامه مسبقاً.',
                 'error_code' => 'ALREADY_REDEEMED',
                 'redeemed_at' => $coupon->redeemed_at?->toIso8601String(),
             ], 400);
         }
 
-        if ($coupon->isExpired()) {
+        if ($coupon->isExpired() || ! $coupon->is_active) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'هذا الكوبون منتهي الصلاحية.',
+                'success' => false,
+                'message' => 'هذا الكوبون منتهي الصلاحية.',
                 'error_code' => 'EXPIRED_COUPON',
                 'expires_at' => $coupon->expires_at?->toIso8601String(),
             ], 422);
@@ -626,44 +649,48 @@ class CustomerController extends Controller
 
         if ((int) $coupon->store_id !== (int) $store->id) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'هذا الكوبون غير صالح في هذا المتجر.',
+                'success' => false,
+                'message' => 'هذا الكوبون غير صالح في هذا المتجر.',
                 'error_code' => 'STORE_MISMATCH',
             ], 422);
         }
 
         // 3. Check for duplicate redemption by QR hash in Redemption log
-        $hashedQr = hash('sha256', $validated['store_qr_data'] . ':' . $coupon->id . ':' . $user->id);
+        $hashedQr = hash('sha256', $validated['store_qr_data'].':'.$coupon->id.':'.$user->id);
         if (Redemption::where('qr_code_hash', $hashedQr)->exists()) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'تم إرسال طلب الاسترداد هذا بالفعل.',
+                'success' => false,
+                'message' => 'تم إرسال طلب الاسترداد هذا بالفعل.',
                 'error_code' => 'DUPLICATE_REQUEST',
             ], 400);
         }
 
-        $chargedFee    = (float) ($coupon->redemption_fee > 0 ? $coupon->redemption_fee : ($store->redemption_fee_rate ?? 5.00));
+        $chargedFee = (float) ($coupon->redemption_fee > 0 ? $coupon->redemption_fee : ($store->redemption_fee_rate ?? 5.00));
         $pointsAwarded = 50;
 
         try {
             $result = DB::transaction(function () use ($coupon, $claimed, $store, $user, $chargedFee, $pointsAwarded, $hashedQr, $storePayload) {
-                // Lock coupon row
-                $lockedCoupon = Coupon::where('id', $coupon->id)->lockForUpdate()->first();
+                $store = Store::where('is_active', true)->lockForUpdate()->findOrFail($store->id);
+                $lockedCoupon = Coupon::available()->withRemainingUses()->lockForUpdate()->find($coupon->id);
+                $claimed = ClaimedCoupon::where('status', 'claimed')->lockForUpdate()->find($claimed->id);
 
-                // Mark coupon redeemed
-                $lockedCoupon->status      = 'redeemed';
-                $lockedCoupon->redeemed_at = now();
-                $lockedCoupon->uses_count  = $lockedCoupon->uses_count + 1;
-                $lockedCoupon->save();
+                if (! $lockedCoupon || ! $claimed) {
+                    return null;
+                }
 
-                // Mark claimed_coupon redeemed
-                $claimed->status      = 'redeemed';
-                $claimed->redeemed_at = now();
-                $claimed->save();
+                $wallet = $store->getOrCreateWallet();
+                $wallet = $store->wallet()->lockForUpdate()->findOrFail($wallet->id);
+                if ($wallet->status !== 'active' || (float) $wallet->balance < $chargedFee) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'رصيد محفظة التاجر غير كافٍ لخصم رسوم التحقق.',
+                        'error_code' => 'INSUFFICIENT_FEE_BALANCE',
+                        'required_amount' => $chargedFee,
+                        'current_balance' => (float) $wallet->balance,
+                    ], 402);
+                }
 
-                // Deduct redemption fee from merchant wallet
-                try {
-                    $wallet = $store->getOrCreateWallet();
+                if ($chargedFee > 0) {
                     $wallet->deduct(
                         $chargedFee,
                         'redemption_fee',
@@ -671,14 +698,11 @@ class CustomerController extends Controller
                         Coupon::class,
                         "Redemption fee for coupon '{$lockedCoupon->code}' (customer scan)"
                     );
-                    $store->balance = $wallet->balance;
-                    $store->save();
-                } catch (\Throwable $we) {
-                    // Fallback: deduct from store balance column
-                    if ($store->balance >= $chargedFee) {
-                        $store->decrement('balance', $chargedFee);
-                    }
                 }
+
+                $store->update(['balance' => $wallet->balance]);
+                $lockedCoupon->recordRedemption();
+                $claimed->update(['status' => 'redeemed', 'redeemed_at' => now()]);
 
                 // Award loyalty points to customer
                 $freshUser = User::where('id', $user->id)->lockForUpdate()->first();
@@ -688,85 +712,97 @@ class CustomerController extends Controller
 
                 // Create Redemption audit record
                 $redemption = Redemption::create([
-                    'coupon_id'     => $lockedCoupon->id,
-                    'offer_id'      => $lockedCoupon->offer_id,
-                    'store_id'      => $store->id,
-                    'user_id'       => $user->id,
+                    'coupon_id' => $lockedCoupon->id,
+                    'offer_id' => $lockedCoupon->offer_id,
+                    'store_id' => $store->id,
+                    'user_id' => $user->id,
                     'staff_user_id' => null,
-                    'qr_code_hash'  => $hashedQr,
-                    'qr_token'      => 'STORE_SCAN:' . $storePayload['store_id'],
-                    'charged_fee'   => $chargedFee,
-                    'points_awarded'=> $pointsAwarded,
-                    'status'        => 'completed',
-                    'redeemed_at'   => now(),
+                    'qr_code_hash' => $hashedQr,
+                    'qr_token' => 'STORE_SCAN:'.$storePayload['store_id'],
+                    'charged_fee' => $chargedFee,
+                    'points_awarded' => $pointsAwarded,
+                    'status' => 'completed',
+                    'redeemed_at' => now(),
                 ]);
 
                 // Dispatch a notification to the merchant user(s) of this store
                 $notificationData = json_encode([
-                    'type'          => 'redemption_verified',
-                    'message'       => "تم استرداد كوبون '{$lockedCoupon->code}' بواسطة العميل {$user->name}.",
-                    'coupon_code'   => $lockedCoupon->code,
-                    'coupon_title'  => $lockedCoupon->title,
+                    'type' => 'redemption_verified',
+                    'message' => "تم استرداد كوبون '{$lockedCoupon->code}' بواسطة العميل {$user->name}.",
+                    'coupon_code' => $lockedCoupon->code,
+                    'coupon_title' => $lockedCoupon->title,
                     'customer_name' => $user->name,
-                    'customer_phone'=> $user->phone,
+                    'customer_phone' => $user->phone,
                     'discount_type' => $lockedCoupon->discount_type,
-                    'discount_value'=> (float) $lockedCoupon->discount_value,
-                    'charged_fee'   => $chargedFee,
-                    'points_awarded'=> $pointsAwarded,
-                    'redeemed_at'   => now()->toIso8601String(),
+                    'discount_value' => (float) $lockedCoupon->discount_value,
+                    'charged_fee' => $chargedFee,
+                    'points_awarded' => $pointsAwarded,
+                    'redeemed_at' => now()->toIso8601String(),
                     'redemption_id' => $redemption->id,
                 ]);
 
-                $merchantUsers = \App\Models\User::where('store_id', $store->id)
+                $merchantUsers = User::where('store_id', $store->id)
                     ->whereIn('role', ['merchant', 'admin'])
                     ->get();
 
                 foreach ($merchantUsers as $merchantUser) {
-                    \Illuminate\Support\Facades\DB::table('notifications')->insert([
-                        'id'              => \Illuminate\Support\Str::uuid(),
-                        'type'            => 'App\\Notifications\\RedemptionVerified',
-                        'notifiable_type' => \App\Models\User::class,
-                        'notifiable_id'   => $merchantUser->id,
-                        'data'            => $notificationData,
-                        'created_at'      => now(),
-                        'updated_at'      => now(),
+                    DB::table('notifications')->insert([
+                        'id' => Str::uuid(),
+                        'type' => 'App\\Notifications\\RedemptionVerified',
+                        'notifiable_type' => User::class,
+                        'notifiable_id' => $merchantUser->id,
+                        'data' => $notificationData,
+                        'created_at' => now(),
+                        'updated_at' => now(),
                     ]);
                 }
 
                 return [
-                    'redemption'     => $redemption,
-                    'coupon'         => $lockedCoupon,
+                    'redemption' => $redemption,
+                    'coupon' => $lockedCoupon,
                     'points_awarded' => $pointsAwarded,
-                    'charged_fee'    => $chargedFee,
-                    'new_points'     => $freshUser?->fresh()?->loyalty_points ?? ($user->loyalty_points + $pointsAwarded),
+                    'charged_fee' => $chargedFee,
+                    'new_points' => $freshUser?->fresh()?->loyalty_points ?? ($user->loyalty_points + $pointsAwarded),
                 ];
-            });
+            }, 3);
+
+            if ($result instanceof JsonResponse) {
+                return $result;
+            }
+
+            if ($result === null) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'هذا الكوبون غير متاح للاسترداد.',
+                    'error_code' => 'COUPON_NOT_AVAILABLE',
+                ], 422);
+            }
 
             return response()->json([
-                'success'     => true,
-                'message'     => 'تم استخدام الكوبون وتطبيق الخصم بنجاح! 🎉',
-                'redemption'  => [
-                    'id'             => $result['redemption']->id,
-                    'coupon_code'    => $result['coupon']->code,
-                    'coupon_title'   => $result['coupon']->title,
-                    'discount_type'  => $result['coupon']->discount_type,
+                'success' => true,
+                'message' => 'تم استخدام الكوبون وتطبيق الخصم بنجاح! 🎉',
+                'redemption' => [
+                    'id' => $result['redemption']->id,
+                    'coupon_code' => $result['coupon']->code,
+                    'coupon_title' => $result['coupon']->title,
+                    'discount_type' => $result['coupon']->discount_type,
                     'discount_value' => (float) $result['coupon']->discount_value,
-                    'store_name'     => $store->name,
+                    'store_name' => $store->name,
                     'points_awarded' => $result['points_awarded'],
-                    'charged_fee'    => $result['charged_fee'],
-                    'redeemed_at'    => $result['redemption']->redeemed_at->toIso8601String(),
+                    'charged_fee' => $result['charged_fee'],
+                    'redeemed_at' => $result['redemption']->redeemed_at->toIso8601String(),
                 ],
-                'customer'    => [
-                    'id'             => $user->id,
-                    'name'           => $user->name,
+                'customer' => [
+                    'id' => $user->id,
+                    'name' => $user->name,
                     'new_loyalty_points' => $result['new_points'],
                 ],
             ], 200);
 
         } catch (\Exception $e) {
             return response()->json([
-                'success'    => false,
-                'message'    => 'فشل الاسترداد: ' . $e->getMessage(),
+                'success' => false,
+                'message' => 'فشل الاسترداد: '.$e->getMessage(),
                 'error_code' => 'REDEMPTION_FAILED',
             ], 500);
         }
@@ -784,7 +820,7 @@ class CustomerController extends Controller
         }
 
         $claimedCoupons = ClaimedCoupon::query()
-            ->with(['coupon.store', 'coupon.campaign'])
+            ->with(['coupon.store', 'coupon.campaign', 'coupon.offer'])
             ->where('user_id', $user->id)
             ->get();
 

@@ -3,7 +3,9 @@ class MerchantOfferItem {
   final String id;
   final String title;
   final String description;
+  final String terms;
   final String category;
+  final String? imageUrl;
   final double originalPrice;
   final double discountedPrice;
   final String discountBadge;
@@ -19,7 +21,9 @@ class MerchantOfferItem {
     required this.id,
     required this.title,
     this.description = '',
+    this.terms = '',
     required this.category,
+    this.imageUrl,
     required this.originalPrice,
     required this.discountedPrice,
     required this.discountBadge,
@@ -61,7 +65,9 @@ class MerchantOfferItem {
       id: id ?? this.id,
       title: title ?? this.title,
       description: description ?? this.description,
+      terms: terms,
       category: category ?? this.category,
+      imageUrl: imageUrl,
       originalPrice: originalPrice ?? this.originalPrice,
       discountedPrice: discountedPrice ?? this.discountedPrice,
       discountBadge: discountBadge ?? this.discountBadge,
@@ -80,9 +86,11 @@ class MerchantOfferItem {
       id: json['id']?.toString() ?? '',
       title: json['title'] ?? json['name'] ?? 'عرض ترويجي',
       description: json['description'] ?? '',
+      terms: json['terms'] ?? '',
       category: json['category'] ?? 'المطاعم',
+      imageUrl: json['banner_image'] as String?,
       originalPrice: (json['original_price'] as num?)?.toDouble() ?? 0.0,
-      discountedPrice: (json['discounted_price'] as num?)?.toDouble() ?? 0.0,
+      discountedPrice: double.tryParse('${json['discounted_price'] ?? json['final_price']}') ?? 0.0,
       discountBadge: json['discount_badge'] ?? 'عرض خاص',
       status: json['status']?.toString().toLowerCase() ?? 'active',
       viewsCount: json['views_count'] ?? json['views'] ?? 0,

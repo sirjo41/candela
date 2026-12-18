@@ -1,5 +1,7 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 import 'dart:convert';
+
+import 'package:flutter/material.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:provider/provider.dart';
 import '../../../core/theme/app_colors.dart';
@@ -23,7 +25,12 @@ class CustomerScanMerchantScreen extends StatefulWidget {
 
 class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
     with WidgetsBindingObserver {
-  MobileScannerController? _cameraController;
+  final _cameraController = MobileScannerController(
+    autoStart: false,
+    detectionSpeed: DetectionSpeed.normal,
+    facing: CameraFacing.back,
+  );
+  late final StreamSubscription<BarcodeCapture> _barcodeSubscription;
   final TextEditingController _manualCtrl = TextEditingController();
 
   bool _scannerActive = true;
@@ -37,40 +44,49 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _initCamera();
+    _barcodeSubscription = _cameraController.barcodes.listen(_onDetect);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_startCamera());
+    });
   }
 
-  Future<void> _initCamera() async {
-    _cameraController = MobileScannerController(
-      detectionSpeed: DetectionSpeed.normal,
-      facing: CameraFacing.back,
-    );
+  Future<void> _startCamera() async {
     try {
-      await _cameraController!.start();
-    } catch (e) {
+      await _cameraController.start();
+    } catch (_) {
       if (mounted) {
-        setState(() {
-          _cameraError = e.toString();
-        });
+        setState(() => _cameraError = 'تحقق من إذن الكاميرا وحاول مرة أخرى.');
       }
     }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _cameraError != null) {
-      setState(() => _cameraError = null);
-      _cameraController?.dispose();
-      _initCamera();
+    if (!_cameraController.value.isInitialized) return;
+    if (state == AppLifecycleState.resumed && _scannerActive) {
+      unawaited(_startCamera());
+    } else if (state == AppLifecycleState.inactive) {
+      unawaited(_cameraController.stop());
     }
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    _cameraController?.dispose();
+    unawaited(_barcodeSubscription.cancel());
+    unawaited(_cameraController.dispose());
     _manualCtrl.dispose();
     super.dispose();
+  }
+
+  void _resumeScanner() {
+    if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+    setState(() {
+      _scannerActive = true;
+      _scannedQrData = null;
+      _selectedCoupon = null;
+    });
+    unawaited(_startCamera());
   }
 
   void _onDetect(BarcodeCapture capture) {
@@ -99,63 +115,67 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
     return null;
   }
 
-  void _handleScannedPayload(String raw) {
-    if (_processing) return;
+  Future<void> _handleScannedPayload(String raw) async {
+    if (!_scannerActive || _processing) return;
+    setState(() => _scannerActive = false);
+    try {
+      await _cameraController.stop();
+    } on MobileScannerException {
+      // The camera may already have stopped as the app changed lifecycle state.
+    }
+    if (!mounted) return;
 
     final payload = _decodeStoreQrPayload(raw);
     if (payload == null ||
         payload['type'] != 'store' ||
         payload['store_id'] == null) {
-      _showErrorSheet('رمز QR للمتجر غير صالح أو تالف.');
+      await _showErrorSheet('رمز QR للمتجر غير صالح أو تالف.');
       return;
     }
 
-    setState(() {
-      _scannedQrData = raw.trim();
-      _storeName = payload['store_name'] as String?;
-      _scannerActive = false;
-    });
-    _showCouponSelectionSheet();
+    _scannedQrData = raw.trim();
+    _storeName = payload['store_name']?.toString();
+    await _showCouponSelectionSheet(payload['store_id'].toString());
   }
 
-  void _showCouponSelectionSheet() {
-    final walletProvider = Provider.of<WalletProvider>(context, listen: false);
-    final activeCoupons = walletProvider.activeCoupons;
-
-    if (activeCoupons.isEmpty) {
-      _showNoActiveCouponsSheet();
+  Future<void> _showCouponSelectionSheet(String storeId) async {
+    final wallet = context.read<WalletProvider>();
+    if (wallet.activeCoupons.isEmpty) {
+      await _showNoActiveCouponsSheet();
       return;
     }
+    final matchingCoupons = wallet.activeCoupons
+        .where((coupon) => coupon['store_id']?.toString() == storeId)
+        .toList();
+    if (matchingCoupons.isEmpty) {
+      await _showErrorSheet('لا توجد كوبونات نشطة لهذا المتجر.');
+      return;
+    }
+    _selectedCoupon = matchingCoupons.first;
 
-    // Pre-select first coupon
-    _selectedCoupon = activeCoupons.first;
-
-    showModalBottomSheet(
+    final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       isDismissible: false,
       builder: (ctx) => _CouponSelectSheet(
-        activeCoupons: activeCoupons,
+        activeCoupons: matchingCoupons,
         storeName: _storeName ?? 'المتجر',
-        onCouponSelected: (coupon) => setState(() => _selectedCoupon = coupon),
-        onConfirm: () {
-          Navigator.pop(ctx);
-          _redeemCoupon();
-        },
-        onCancel: () {
-          Navigator.pop(ctx);
-          setState(() {
-            _scannerActive = true;
-            _scannedQrData = null;
-          });
-        },
+        onCouponSelected: (coupon) => _selectedCoupon = coupon,
+        onConfirm: () => Navigator.pop(ctx, true),
+        onCancel: () => Navigator.pop(ctx, false),
       ),
     );
+    if (!mounted) return;
+    if (confirmed == true) {
+      await _redeemCoupon();
+    } else {
+      _resumeScanner();
+    }
   }
 
-  void _showNoActiveCouponsSheet() {
-    showModalBottomSheet(
+  Future<void> _showNoActiveCouponsSheet() async {
+    final explore = await showModalBottomSheet<bool>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
@@ -187,18 +207,8 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  if (widget.onExploreOffers != null) {
-                    Navigator.pop(context);
-                    widget.onExploreOffers!();
-                  } else {
-                    setState(() {
-                      _scannerActive = true;
-                      _scannedQrData = null;
-                    });
-                  }
-                },
+                onPressed: () =>
+                    Navigator.pop(ctx, widget.onExploreOffers != null),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primaryAmber,
                   foregroundColor: AppColors.darkSlateSurface,
@@ -216,6 +226,13 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
         ),
       ),
     );
+    if (!mounted) return;
+    if (explore == true) {
+      Navigator.pop(context);
+      widget.onExploreOffers?.call();
+    } else {
+      _resumeScanner();
+    }
   }
 
   Future<void> _redeemCoupon() async {
@@ -226,7 +243,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
         ? couponIdRaw
         : int.tryParse(couponIdRaw?.toString() ?? '');
     if (couponId == null || couponId <= 0) {
-      _showErrorSheet('معرّف الكوبون غير صالح.');
+      await _showErrorSheet('معرّف الكوبون غير صالح.');
       return;
     }
 
@@ -245,7 +262,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
     if (result['success'] == true) {
       _showSuccessSheet(result['data']);
     } else {
-      _showErrorSheet(result['message'] ?? 'فشل الاسترداد');
+      await _showErrorSheet(result['message'] ?? 'فشل الاسترداد');
     }
   }
 
@@ -380,19 +397,11 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
           ),
         ),
       ),
-    ).then((_) {
-      if (mounted) {
-        setState(() {
-          _scannerActive = true;
-          _scannedQrData = null;
-          _selectedCoupon = null;
-        });
-      }
-    });
+    ).then((_) => _resumeScanner());
   }
 
-  void _showErrorSheet(String message) {
-    showModalBottomSheet(
+  Future<void> _showErrorSheet(String message) async {
+    await showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) => Directionality(
@@ -426,13 +435,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
               ),
               const SizedBox(height: 20),
               ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  setState(() {
-                    _scannerActive = true;
-                    _scannedQrData = null;
-                  });
-                },
+                onPressed: () => Navigator.pop(ctx),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.errorRed,
                   foregroundColor: Colors.white,
@@ -447,9 +450,8 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
           ),
         ),
       ),
-    ).then((_) {
-      if (mounted) setState(() => _scannerActive = true);
-    });
+    );
+    _resumeScanner();
   }
 
   Widget _successRow(IconData icon, String label, String value, Color color) {
@@ -494,7 +496,54 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
               flex: 3,
               child: Stack(
                 children: [
-                  if (_cameraError != null)
+                  Positioned.fill(
+                    child: Offstage(
+                      offstage: !_scannerActive || _cameraError != null,
+                      child: MobileScanner(
+                        controller: _cameraController,
+                        errorBuilder: (context, error, child) {
+                          return Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(20),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(
+                                    Icons.videocam_off_rounded,
+                                    color: AppColors.errorRed,
+                                    size: 48,
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    'خطأ: ${error.errorCode.name}',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                  if (error.errorDetails?.message != null)
+                                    Padding(
+                                      padding: const EdgeInsets.only(top: 6),
+                                      child: Text(
+                                        error.errorDetails!.message!,
+                                        textAlign: TextAlign.center,
+                                        style: const TextStyle(
+                                          color: Colors.white60,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                  if (_scannerActive && _cameraError != null)
                     Center(
                       child: Padding(
                         padding: const EdgeInsets.all(20),
@@ -522,8 +571,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
                             ElevatedButton.icon(
                               onPressed: () {
                                 setState(() => _cameraError = null);
-                                _cameraController?.dispose();
-                                _initCamera();
+                                unawaited(_startCamera());
                               },
                               icon: const Icon(Icons.refresh_rounded, size: 18),
                               label: const Text('إعادة المحاولة'),
@@ -538,45 +586,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
                         ),
                       ),
                     )
-                  else if (_scannerActive)
-                    MobileScanner(
-                      controller: _cameraController,
-                      onDetect: _onDetect,
-                      errorBuilder: (context, error, child) {
-                        return Center(
-                          child: Padding(
-                            padding: const EdgeInsets.all(20),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.videocam_off_rounded,
-                                    color: AppColors.errorRed, size: 48),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'خطأ: ${error.errorCode.name}',
-                                  textAlign: TextAlign.center,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14),
-                                ),
-                                if (error.errorDetails?.message != null)
-                                  Padding(
-                                    padding: const EdgeInsets.only(top: 6),
-                                    child: Text(
-                                      error.errorDetails!.message!,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(
-                                          color: Colors.white60, fontSize: 12),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        );
-                      },
-                    )
-                  else
+                  else if (!_scannerActive)
                     Container(
                       decoration: const BoxDecoration(
                         gradient: LinearGradient(
@@ -632,7 +642,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
                     ),
 
                   // Scanner overlay
-                  if (_scannerActive)
+                  if (_scannerActive && _cameraError == null)
                     Center(
                       child: Container(
                         width: 220,
@@ -646,7 +656,7 @@ class _CustomerScanMerchantScreenState extends State<CustomerScanMerchantScreen>
                     ),
 
                   // Label above frame
-                  if (_scannerActive)
+                  if (_scannerActive && _cameraError == null)
                     Positioned(
                       top: 40,
                       left: 0,

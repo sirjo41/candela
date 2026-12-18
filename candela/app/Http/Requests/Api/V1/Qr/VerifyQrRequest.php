@@ -16,6 +16,7 @@ class VerifyQrRequest extends FormRequest
         return [
             'qr_token' => ['required_without_all:coupon_code,qr_code_hash', 'nullable', 'string'],
             'coupon_code' => ['required_without_all:qr_token,qr_code_hash', 'nullable', 'string'],
+            'branch_id' => ['nullable', 'integer'],
             'qr_code_hash' => ['required_without_all:qr_token,coupon_code', 'nullable', 'string'],
         ];
     }
