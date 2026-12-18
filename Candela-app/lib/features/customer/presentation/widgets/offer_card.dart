@@ -2,21 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
+import '../../../../core/utils/currency_formatter.dart';
 import '../../models/offer_model.dart';
+import '../../providers/customer_feed_provider.dart';
 import 'offer_detail_bottom_sheet.dart';
 import 'save_offer_button.dart';
 
-/// Customer offer card with price and redemption actions.
-/// Features a visual cover header with floating discount ribbon, countdown timer,
-/// store badge, clear deal title, price comparison (original vs discounted in D.L),
-/// and Claim / View QR action button.
 class OfferCard extends StatelessWidget {
-  final OfferModel offer;
-  final VoidCallback onClaim;
-  final VoidCallback? onShowQr;
-  final bool compact;
-  final bool isClaiming;
-
   const OfferCard({
     super.key,
     required this.offer,
@@ -26,481 +18,268 @@ class OfferCard extends StatelessWidget {
     this.isClaiming = false,
   });
 
-  IconData _getCategoryIcon(String cat) {
-    final c = cat.toLowerCase();
-    if (c.contains('مطعم') ||
-        c.contains('طعام') ||
-        c.contains('وجب') ||
-        c.contains('food') ||
-        c.contains('restaurant') ||
-        c.contains('cafe')) {
-      return Icons.restaurant_rounded;
-    }
-    if (c.contains('ملابس') ||
-        c.contains('أزياء') ||
-        c.contains('cloth') ||
-        c.contains('fashion') ||
-        c.contains('shopping')) {
-      return Icons.checkroom_rounded;
-    }
-    if (c.contains('إلكترون') || c.contains('tech') || c.contains('device')) {
-      return Icons.devices_rounded;
-    }
-    if (c.contains('جمال') || c.contains('عطور') || c.contains('beauty')) {
-      return Icons.spa_rounded;
-    }
-    if (c.contains('رياض') || c.contains('sport') || c.contains('gym')) {
-      return Icons.fitness_center_rounded;
-    }
-    if (c.contains('سفر') || c.contains('travel') || c.contains('flight')) {
-      return Icons.flight_takeoff_rounded;
-    }
-    return Icons.local_offer_rounded;
-  }
-
-  List<Color> _getCoverGradient(String cat) {
-    final c = cat.toLowerCase();
-    if (c.contains('مطعم') || c.contains('restaurant') || c.contains('cafe')) {
-      return const [Color(0xFFEA580C), Color(0xFF7C2D12)];
-    }
-    if (c.contains('ملابس') || c.contains('shopping')) {
-      return const [Color(0xFFDB2777), Color(0xFF831843)];
-    }
-    if (c.contains('إلكترون') || c.contains('tech')) {
-      return const [Color(0xFF2563EB), Color(0xFF1E3A8A)];
-    }
-    if (c.contains('جمال') || c.contains('beauty')) {
-      return const [Color(0xFF9333EA), Color(0xFF581C87)];
-    }
-    if (c.contains('رياض') || c.contains('sport')) {
-      return const [Color(0xFF059669), Color(0xFF064E3B)];
-    }
-    return const [Color(0xFF1E3A8A), Color(0xFF0F172A)];
-  }
-
-  String _formatTimer(Duration duration) {
-    if (duration == Duration.zero) return 'منتهي';
-    final hours = duration.inHours;
-    final minutes = duration.inMinutes.remainder(60);
-    final seconds = duration.inSeconds.remainder(60);
-
-    if (hours >= 24) {
-      final days = duration.inDays;
-      final remHours = hours.remainder(24);
-      return '$daysي $remHoursس';
-    }
-    return '${hours.toString().padLeft(2, '0')}:${minutes.toString().padLeft(2, '0')}:${seconds.toString().padLeft(2, '0')}';
-  }
+  final OfferModel offer;
+  final VoidCallback onClaim;
+  final VoidCallback? onShowQr;
+  final bool compact;
+  final bool isClaiming;
 
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final expired = offer.remainingTime == Duration.zero;
+    final image = offer.bannerImageUrl;
+    final price = offer.hasPrice
+        ? CurrencyFormatter.format(offer.finalPrice, isArabic: loc.isArabic)
+        : null;
     final remaining = offer.remainingTime;
-    final isExpired = remaining == Duration.zero;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final cardBg = isDark ? AppColors.darkSlateCard : AppColors.surfaceLight;
-    final cardBorder = offer.isClaimed
-        ? AppColors.successGreen.withValues(alpha: 0.6)
-        : (isDark ? AppColors.darkSlateBorder : AppColors.borderGrey);
-    final titleColor = isDark ? AppColors.darkTextPrimary : AppColors.darkSlate;
-    final subtitleColor =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
-    final dividerColor =
-        isDark ? AppColors.darkSlateBorder : AppColors.borderGrey;
-    final coverColors = _getCoverGradient(offer.category);
-
-    return Container(
-      margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 16),
-      decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: cardBorder,
-          width: offer.isClaimed ? 1.5 : 1.0,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.25 : 0.06),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: isClaiming
-              ? null
-              : () {
-                  OfferDetailBottomSheet.show(
-                    context,
-                    offer: offer,
-                    onClaim: onClaim,
-                    onShowQr: onShowQr ?? () {},
-                  );
-                },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Offer cover
-              Stack(
+    final countdown = remaining.inDays > 0
+        ? (loc.isArabic ? '${remaining.inDays} يوم' : '${remaining.inDays}d')
+        : (remaining.inHours > 0
+            ? (loc.isArabic ? '${remaining.inHours} ساعة' : '${remaining.inHours}h')
+            : (loc.isArabic ? '${remaining.inMinutes.clamp(1, 59)} دقيقة' : '${remaining.inMinutes.clamp(1, 59)}m'));
+    return Card(
+      margin: compact ? EdgeInsets.zero : const EdgeInsets.only(bottom: 12),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: isClaiming
+            ? null
+            : () => OfferDetailBottomSheet.show(
+                  context,
+                  offer: offer,
+                  onClaim: onClaim,
+                  onShowQr: onShowQr ?? () {},
+                ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SizedBox(
+              height: compact ? 105 : 166,
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  ClipRRect(
-                    borderRadius:
-                        const BorderRadius.vertical(top: Radius.circular(19)),
-                    child: SizedBox(
-                      height: compact ? 105 : 132,
-                      width: double.infinity,
-                      child: offer.bannerImageUrl != null &&
-                              offer.bannerImageUrl!.isNotEmpty
-                          ? Image.network(
-                              offer.bannerImageUrl!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) =>
-                                  _buildGradientCover(coverColors),
-                            )
-                          : _buildGradientCover(coverColors),
+                  if (image == null || image.isEmpty)
+                    _CategoryCover(category: offer.category)
+                  else
+                    Image.network(
+                      image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) =>
+                          _CategoryCover(category: offer.category),
                     ),
-                  ),
-                  // Subtle bottom scrim
-                  Positioned.fill(
-                    child: Container(
-                      decoration: BoxDecoration(
-                        borderRadius: const BorderRadius.vertical(
-                            top: Radius.circular(19)),
-                        gradient: LinearGradient(
-                          begin: Alignment.topCenter,
-                          end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            Colors.black.withValues(alpha: 0.65),
-                          ],
+                  if (offer.discountBadge.isNotEmpty)
+                    PositionedDirectional(
+                      top: 8,
+                      start: 8,
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 100),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: AppColors.darkSlate,
+                          borderRadius: BorderRadius.circular(9),
+                        ),
+                        child: Text(
+                          offer.discountBadge,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w800,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  // Discount badge
-                  if (offer.discountBadge.isNotEmpty) Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: offer.isClaimed
-                            ? AppColors.successGreen
-                            : AppColors.primaryAmber,
-                        borderRadius: BorderRadius.circular(10),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.25),
-                            blurRadius: 6,
-                          ),
-                        ],
-                      ),
-                      child: Text(
-                        offer.discountBadge,
-                        style: TextStyle(
-                          color: offer.isClaimed
-                              ? Colors.white
-                              : AppColors.darkSlate,
-                          fontWeight: FontWeight.w900,
-                          fontSize: compact ? 11 : 12,
+                  if (!expired)
+                    PositionedDirectional(
+                      bottom: 7,
+                      end: 8,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: AppColors.darkSlate,
+                          borderRadius: BorderRadius.circular(9),
                         ),
-                      ),
-                    ),
-                  ),
-                  // Top-Left Countdown Timer Pill
-                  Positioned(
-                    top: 10,
-                    left: 10,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: isExpired
-                            ? AppColors.errorRed.withValues(alpha: 0.9)
-                            : Colors.black.withValues(alpha: 0.55),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Icon(Icons.timer_outlined,
-                              size: 12, color: Colors.white),
-                          const SizedBox(width: 4),
-                          Text(
-                            _formatTimer(remaining),
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 11,
-                              fontFeatures: [FontFeature.tabularFigures()],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    bottom: 5,
-                    right: 10,
-                    left: 10,
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 13,
-                          backgroundColor: AppColors.primaryAmber,
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                           child: Text(
-                            offer.storeName.isNotEmpty
-                                ? offer.storeName[0].toUpperCase()
-                                : 'C',
-                            style: const TextStyle(
-                              color: AppColors.darkSlate,
-                              fontWeight: FontWeight.w900,
-                              fontSize: 12,
-                            ),
+                            countdown,
+                            semanticsLabel: '${loc.tr('expires_in')} $countdown',
+                            style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            offer.storeName,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 13,
-                              shadows: [
-                                Shadow(color: Colors.black54, blurRadius: 4)
-                              ],
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (offer.category.isNotEmpty && !compact)
-                          Flexible(
-                            child: Text(
-                              offer.category,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                              ),
-                            ),
-                          ),
-                        SaveOfferButton(offerId: offer.id, onCover: true),
-                      ],
+                      ),
                     ),
+                  PositionedDirectional(
+                    top: 3,
+                    end: 3,
+                    child: SaveOfferButton(offerId: offer.id, onCover: true),
                   ),
                 ],
               ),
-
-              // 2. Deal Title & Location
-              Padding(
-                padding: EdgeInsets.fromLTRB(14, compact ? 10 : 12, 14, 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+            ),
+            Padding(
+              padding:
+                  EdgeInsets.fromLTRB(compact ? 9 : 14, 8, compact ? 9 : 14, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (offer.storeName.isNotEmpty)
                     Text(
-                      offer.title,
-                      style: TextStyle(
-                        fontSize: compact ? 14 : 16,
-                        fontWeight: FontWeight.w800,
-                        color: titleColor,
+                      offer.storeName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
                         height: 1.25,
                       ),
-                      maxLines: compact ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
                     ),
+                  Text(
+                    offer.title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: (compact
+                            ? theme.textTheme.titleSmall
+                            : theme.textTheme.titleMedium)
+                        ?.copyWith(fontWeight: FontWeight.w900, height: 1.3),
+                  ),
+                  if (!compact && offer.branchLocation.isNotEmpty) ...[
                     const SizedBox(height: 4),
-                    Row(
+                    Text(
+                      offer.branchLocation,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: colors.onSurfaceVariant),
+                    ),
+                  ],
+                  if (price != null) ...[
+                    const SizedBox(height: 3),
+                    Wrap(
+                      spacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Icon(Icons.location_on_outlined,
-                            size: 14, color: subtitleColor),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            offer.branchLocation,
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: subtitleColor,
-                              fontWeight: FontWeight.w500,
+                        Text(price,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              color: colors.primary,
+                              fontWeight: FontWeight.w900,
+                            )),
+                        if (offer.savingsAmount > 0)
+                          Text(
+                            CurrencyFormatter.format(offer.originalPrice!,
+                                isArabic: loc.isArabic),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colors.onSurfaceVariant,
+                              decoration: TextDecoration.lineThrough,
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
                       ],
                     ),
                   ],
-                ),
-              ),
-
-              Divider(height: 14, color: dividerColor),
-
-              // 3. Waffarha Price Comparison & Action CTA Footer
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    // Price Comparison or Instant Discount Callout
-                    Expanded(
-                      child: offer.hasPrice
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      '${offer.finalPrice.toStringAsFixed(0)} د.ل',
-                                      style: const TextStyle(
-                                        color: AppColors.successGreen,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 17,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      '${offer.originalPrice!.toStringAsFixed(0)} د.ل',
-                                      style: TextStyle(
-                                        color: subtitleColor,
-                                        fontSize: 12,
-                                        decoration: TextDecoration.lineThrough,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                Text(
-                                  'وفر ${offer.savingsAmount.toStringAsFixed(0)} د.ل',
-                                  style: const TextStyle(
-                                    color: AppColors.copperOrange,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                const Icon(Icons.verified_rounded,
-                                    color: AppColors.primaryAmber, size: 16),
-                                const SizedBox(width: 5),
-                                Flexible(
-                                  child: Text(
-                                    offer.isClaimed
-                                        ? 'جاهز للاستخدام'
-                                        : 'حجز مجاني فوري',
-                                    style: TextStyle(
-                                      color: offer.isClaimed
-                                          ? AppColors.successGreen
-                                          : subtitleColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                    ),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                    ),
-
-                    const SizedBox(width: 8),
-
-                    // Action Button
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: offer.isClaimed
-                            ? AppColors.copperOrange
-                            : (isExpired
-                                ? Colors.grey
-                                : AppColors.primaryAmber),
-                        foregroundColor: Colors.white,
-                        elevation: 1,
-                        padding: EdgeInsets.symmetric(
-                          horizontal: compact ? 10 : 14,
-                          vertical: compact ? 7 : 9,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                  const SizedBox(height: 6),
+                  if (expired)
+                    Text(
+                      loc.isArabic ? 'انتهى العرض' : 'Offer expired',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: colors.onSurfaceVariant),
+                    )
+                  else
+                    FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        minimumSize: Size(0, compact ? 40 : 46),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 6),
+                        tapTargetSize:
+                            compact ? MaterialTapTargetSize.shrinkWrap : null,
                       ),
-                      onPressed: isExpired || isClaiming
+                      onPressed: isClaiming
                           ? null
                           : (offer.isClaimed ? onShowQr : onClaim),
                       child: isClaiming
-                          ? const SizedBox(
-                              height: 16,
-                              width: 16,
+                          ? const SizedBox.square(
+                              dimension: 17,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  offer.isClaimed
-                                      ? Icons.qr_code_rounded
-                                      : Icons.confirmation_number_rounded,
-                                  size: 15,
-                                  color: offer.isClaimed
-                                      ? Colors.white
-                                      : AppColors.darkSlate,
-                                ),
-                                const SizedBox(width: 5),
-                                Text(
-                                  offer.isClaimed
-                                      ? (loc.isArabic ? 'عرض QR' : 'Show QR')
-                                      : (loc.isArabic ? 'احجز العرض' : 'Claim'),
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: compact ? 11.5 : 12.5,
-                                    color: offer.isClaimed
-                                        ? Colors.white
-                                        : AppColors.darkSlate,
-                                  ),
-                                ),
-                              ],
+                          : Text(
+                              offer.isClaimed
+                                  ? (loc.isArabic ? 'عرض QR' : 'Show QR')
+                                  : (loc.isArabic ? 'احجز العرض' : 'Claim'),
+                              style: TextStyle(fontSize: compact ? 12 : 14),
                             ),
                     ),
-                  ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
+}
 
-  Widget _buildGradientCover(List<Color> colors) {
-    return Container(
+class _CategoryCover extends StatelessWidget {
+  const _CategoryCover({required this.category});
+
+  final String category;
+
+  @override
+  Widget build(BuildContext context) {
+    final normalized = CustomerFeedProvider.normalizeCategory(category);
+    final (icon, light, dark) = switch (normalized) {
+      'المطاعم' => (
+          Icons.restaurant_rounded,
+          const Color(0xFFFFD8C5),
+          const Color(0xFF653F35)
+        ),
+      'الملابس' => (
+          Icons.checkroom_outlined,
+          const Color(0xFFF8DCEB),
+          const Color(0xFF563D55)
+        ),
+      'الترفيه' => (
+          Icons.local_activity_outlined,
+          const Color(0xFFE8DFF9),
+          const Color(0xFF473C66)
+        ),
+      'الصحة' || 'الجمال' => (
+          Icons.spa_outlined,
+          const Color(0xFFDAEEE6),
+          const Color(0xFF2D5751)
+        ),
+      'الإلكترونيات' => (
+          Icons.devices_outlined,
+          const Color(0xFFDCE8FA),
+          const Color(0xFF314664)
+        ),
+      _ => (
+          Icons.local_offer_outlined,
+          const Color(0xFFF7E4C2),
+          const Color(0xFF604B37)
+        ),
+    };
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final fill = isDark ? dark : light;
+    final ink = isDark ? light : dark;
+    return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: colors,
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [fill, Color.alphaBlend(ink.withValues(alpha: .16), fill)],
         ),
       ),
-      child: Stack(
-        children: [
-          Positioned(
-            left: -18,
-            bottom: -18,
-            child: Icon(
-              _getCategoryIcon(offer.category),
-              size: 110,
-              color: Colors.white.withValues(alpha: 0.12),
-            ),
+      child: Center(
+        child: Container(
+          width: 62,
+          height: 62,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: ink.withValues(alpha: .10),
           ),
-        ],
+          child: Icon(icon, color: ink, size: 33),
+        ),
       ),
     );
   }

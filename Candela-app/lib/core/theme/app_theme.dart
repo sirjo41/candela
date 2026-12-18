@@ -1,235 +1,153 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+
 import 'app_colors.dart';
 
-/// Clean Material 3 Theme definitions for Candela App
-/// Light Theme & Dark Theme token systems with Cairo Arabic typography
 class AppTheme {
-  static ThemeData get lightTheme {
-    final baseTextTheme = GoogleFonts.cairoTextTheme();
+  static ThemeData get lightTheme => _build(Brightness.light);
+  static ThemeData get darkTheme => _build(Brightness.dark);
 
-    return ThemeData(
-      useMaterial3: true,
-      brightness: Brightness.light,
-      fontFamily: GoogleFonts.cairo().fontFamily,
-      scaffoldBackgroundColor: AppColors.scaffoldBackground,
-      colorScheme: const ColorScheme.light(
-        primary: AppColors.primaryAmber,
-        secondary: AppColors.darkSlate,
-        surface: AppColors.surfaceLight,
-        error: AppColors.errorRed,
-        onPrimary: AppColors.darkBackground,
-        onSecondary: Colors.white,
-        onSurface: AppColors.textPrimary,
-      ),
-      textTheme: baseTextTheme.copyWith(
-        displayLarge: baseTextTheme.displayLarge?.copyWith(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.bold,
-        ),
-        titleLarge: baseTextTheme.titleLarge?.copyWith(
-          color: AppColors.textPrimary,
-          fontWeight: FontWeight.bold,
-        ),
-        bodyLarge: baseTextTheme.bodyLarge?.copyWith(
-          color: AppColors.textPrimary,
-        ),
-        bodyMedium: baseTextTheme.bodyMedium?.copyWith(
-          color: AppColors.textSecondary,
-        ),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.darkSlate,
-        foregroundColor: Colors.white,
-        elevation: 0,
-        centerTitle: false,
-      ),
-      elevatedButtonTheme: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.primaryAmber,
-          foregroundColor: AppColors.darkBackground,
-          elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.cairo(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.darkSlate,
-          side: const BorderSide(color: AppColors.darkSlate, width: 1.5),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.cairo(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: Colors.white,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.borderGrey, width: 1.5),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.borderGrey, width: 1.5),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.primaryAmber, width: 2),
-        ),
-        hintStyle: GoogleFonts.cairo(
-          color: AppColors.textSecondary,
-          fontSize: 14,
-        ),
-      ),
-      cardTheme: CardThemeData(
-        elevation: 2,
-        color: Colors.white,
-        shadowColor: Colors.black.withValues(alpha: 0.06),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
-      ),
-      chipTheme: ChipThemeData(
-        backgroundColor: Colors.white,
-        selectedColor: AppColors.primaryAmber,
-        secondarySelectedColor: AppColors.primaryAmberDark,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
-        labelStyle: GoogleFonts.cairo(
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
-      ),
+  static ThemeData _build(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    final canvas =
+        dark ? AppColors.darkBackground : AppColors.scaffoldBackground;
+    final colors = ColorScheme.fromSeed(
+      seedColor: AppColors.primaryAmber,
+      brightness: brightness,
+    ).copyWith(
+      primary: dark ? const Color(0xFFFFB29A) : AppColors.primaryAmberDark,
+      onPrimary: dark ? AppColors.darkBackground : Colors.white,
+      primaryContainer:
+          dark ? const Color(0xFF542D23) : AppColors.primaryAmberLight,
+      onPrimaryContainer:
+          dark ? const Color(0xFFFFDACE) : const Color(0xFF833521),
+      surface: dark ? AppColors.darkSlateCard : AppColors.surfaceLight,
+      onSurface: dark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      onSurfaceVariant:
+          dark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+      outlineVariant: dark ? AppColors.darkSlateBorder : AppColors.borderGrey,
     );
-  }
-
-  static ThemeData get darkTheme {
-    final baseDarkTextTheme = GoogleFonts.cairoTextTheme(ThemeData.dark().textTheme);
-
-    return ThemeData(
+    final base = ThemeData(
       useMaterial3: true,
-      brightness: Brightness.dark,
-      fontFamily: GoogleFonts.cairo().fontFamily,
-      scaffoldBackgroundColor: AppColors.darkSlateSurface, // #0F172A
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.darkAmberAccent,     // #F59E0B
-        secondary: AppColors.darkSlateCard,    // #1E293B
-        surface: AppColors.darkSlateSurface,   // #0F172A
-        error: AppColors.errorRed,
-        onPrimary: AppColors.darkSlateSurface,
-        onSecondary: AppColors.darkTextPrimary,
-        onSurface: AppColors.darkTextPrimary,   // #F8FAFC
+      colorScheme: colors,
+      brightness: brightness,
+      fontFamily: 'Cairo',
+      scaffoldBackgroundColor: canvas,
+    );
+    final text = base.textTheme;
+    final cardShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: BorderSide(color: colors.outlineVariant),
+    );
+    final fieldShape = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(16),
+      borderSide: BorderSide(color: colors.outlineVariant),
+    );
+    final actionShape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(14),
+    );
+    const actionText =
+        TextStyle(fontFamily: 'Cairo', fontWeight: FontWeight.w700);
+    const actionPadding = EdgeInsets.symmetric(horizontal: 18, vertical: 12);
+    return base.copyWith(
+      textTheme: text.copyWith(
+        headlineSmall:
+            text.headlineSmall?.copyWith(fontWeight: FontWeight.w900),
+        titleLarge: text.titleLarge?.copyWith(fontWeight: FontWeight.w800),
+        titleMedium: text.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+        labelLarge: text.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       ),
-      textTheme: baseDarkTextTheme.copyWith(
-        displayLarge: baseDarkTextTheme.displayLarge?.copyWith(
-          color: AppColors.darkTextPrimary,
-          fontWeight: FontWeight.bold,
-        ),
-        titleLarge: baseDarkTextTheme.titleLarge?.copyWith(
-          color: AppColors.darkTextPrimary,
-          fontWeight: FontWeight.bold,
-        ),
-        bodyLarge: baseDarkTextTheme.bodyLarge?.copyWith(
-          color: AppColors.darkTextPrimary,
-        ),
-        bodyMedium: baseDarkTextTheme.bodyMedium?.copyWith(
-          color: AppColors.darkTextSecondary,
-        ),
-      ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: AppColors.darkSlateSurface,
-        foregroundColor: AppColors.darkTextPrimary,
-        elevation: 0,
+      appBarTheme: AppBarTheme(
+        backgroundColor: colors.surface,
+        foregroundColor: colors.onSurface,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
         centerTitle: false,
+        titleTextStyle: text.titleLarge?.copyWith(
+          color: colors.onSurface,
+          fontWeight: FontWeight.w900,
+          fontSize: 19,
+        ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: AppColors.darkAmberAccent,
-          foregroundColor: AppColors.darkSlateSurface,
+          backgroundColor: colors.primary,
+          foregroundColor: colors.onPrimary,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.cairo(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
+          minimumSize: const Size(48, 48),
+          padding: actionPadding,
+          shape: actionShape,
+          textStyle: actionText,
+        ),
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: actionPadding,
+          shape: actionShape,
+          textStyle: actionText,
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: AppColors.darkAmberAccent,
-          side: const BorderSide(color: AppColors.darkAmberAccent, width: 1.5),
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          textStyle: GoogleFonts.cairo(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
+          minimumSize: const Size(48, 48),
+          foregroundColor: colors.primary,
+          side: BorderSide(color: colors.outlineVariant),
+          padding: actionPadding,
+          shape: actionShape,
+          textStyle: actionText,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: AppColors.darkSlateCard, // #1E293B
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.darkSlateBorder, width: 1.5),
+        fillColor: colors.surface,
+        border: fieldShape,
+        enabledBorder: fieldShape,
+        focusedBorder: fieldShape.copyWith(
+          borderSide: BorderSide(color: colors.primary, width: 2),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.darkSlateBorder, width: 1.5),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: AppColors.darkAmberAccent, width: 2),
-        ),
-        hintStyle: GoogleFonts.cairo(
-          color: AppColors.darkTextSecondary,
-          fontSize: 14,
-        ),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        hintStyle: TextStyle(color: colors.onSurfaceVariant),
+        prefixIconColor: colors.onSurfaceVariant,
       ),
       cardTheme: CardThemeData(
-        elevation: 2,
-        color: AppColors.darkSlateCard, // #1E293B
-        shadowColor: Colors.black.withValues(alpha: 0.3),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: const BorderSide(color: AppColors.darkSlateBorder, width: 1),
+        elevation: 0,
+        margin: EdgeInsets.zero,
+        color: colors.surface,
+        shape: cardShape,
+      ),
+      dividerTheme: DividerThemeData(color: colors.outlineVariant, space: 1),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colors.primary,
+        unselectedLabelColor: colors.onSurfaceVariant,
+        indicatorColor: colors.primary,
+        dividerColor: colors.outlineVariant,
+        labelStyle: actionText,
+      ),
+      navigationBarTheme: NavigationBarThemeData(
+        elevation: 0,
+        backgroundColor: colors.surface,
+        indicatorColor: colors.primaryContainer,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+              color: states.contains(WidgetState.selected)
+                  ? colors.primary
+                  : colors.onSurfaceVariant,
+            )),
+        labelTextStyle: WidgetStatePropertyAll(text.labelSmall?.copyWith(
+          color: colors.onSurface,
+          fontWeight: FontWeight.w700,
+        )),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: colors.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
         ),
       ),
-      chipTheme: ChipThemeData(
-        backgroundColor: AppColors.darkSlateCard,
-        selectedColor: AppColors.darkAmberAccent,
-        secondarySelectedColor: AppColors.primaryAmberDark,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: AppColors.darkSlateBorder),
-        ),
-        labelStyle: GoogleFonts.cairo(
-          color: AppColors.darkTextPrimary,
-          fontSize: 13,
-          fontWeight: FontWeight.w600,
-        ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        shape: actionShape,
       ),
     );
   }

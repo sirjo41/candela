@@ -10,12 +10,13 @@ import '../../../core/localization/locale_provider.dart';
 import '../../../core/network/api_client.dart';
 import '../../../core/theme/app_colors.dart';
 import '../../../core/theme/theme_provider.dart';
+import '../../../core/widgets/app_ui.dart';
 import '../../auth/providers/auth_provider.dart';
 import '../providers/wallet_provider.dart';
 import '../providers/customer_feed_provider.dart';
 import '../providers/saved_offers_provider.dart';
 import '../models/store_directory.dart';
-import 'widgets/category_filter_pills.dart';
+import 'widgets/category_picker.dart';
 import 'widgets/hero_promo_banner.dart';
 import 'widgets/offer_card.dart';
 import 'widgets/offer_detail_bottom_sheet.dart';
@@ -1129,47 +1130,13 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                     ),
                   ),
                 ),
-                child: Row(
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 920),
+                    child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    // Brand Logo
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [
-                                AppColors.primaryAmber,
-                                AppColors.primaryAmberDark
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: AppColors.primaryAmber
-                                    .withValues(alpha: 0.24),
-                                blurRadius: 8,
-                                offset: const Offset(0, 3),
-                              ),
-                            ],
-                          ),
-                          child: const Icon(Icons.local_fire_department_rounded,
-                              color: Colors.white, size: 20),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          'CANDELA',
-                          style: TextStyle(
-                            fontSize: 19,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: 1.5,
-                            color:
-                                isDark ? Colors.white : AppColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const CandelaBrand(compact: true),
 
                     // Actions: Notifications & Avatar
                     Row(
@@ -1196,6 +1163,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                             ? Colors.white70
                                             : AppColors.textSecondary),
                                   ),
+                                  tooltip: loc.isArabic ? 'الإشعارات' : 'Notifications',
                                   onPressed: () {
                                     notifProvider.fetchNotifications();
                                     _showCustomerNotifications(context);
@@ -1226,18 +1194,18 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                             );
                           },
                         ),
-                        InkWell(
-                          onTap: () => setState(() => _currentIndex = 4),
-                          borderRadius: BorderRadius.circular(20),
-                          child: CircleAvatar(
+                        IconButton(
+                          tooltip: loc.tr('nav_profile'),
+                          onPressed: () => _selectTab(4),
+                          icon: CircleAvatar(
                             radius: 18,
-                            backgroundColor: AppColors.darkAmberAccent,
+                            backgroundColor: Theme.of(context).colorScheme.primaryContainer,
                             child: Text(
                               user?.name.isNotEmpty == true
                                   ? user!.name[0].toUpperCase()
                                   : 'C',
-                              style: const TextStyle(
-                                color: AppColors.darkSlateSurface,
+                              style: TextStyle(
+                                color: Theme.of(context).colorScheme.onPrimaryContainer,
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
                               ),
@@ -1247,6 +1215,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                       ],
                     ),
                   ],
+                    ),
+                  ),
                 ),
               ),
 
@@ -1277,19 +1247,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
         ),
         bottomNavigationBar: CustomBottomNavBar(
           currentIndex: _currentIndex,
-          onTap: (index) {
-            if (index == 2) {
-              _openQrModalSheet();
-            } else {
-              setState(() {
-                _currentIndex = index;
-              });
-              if (index == 0) unawaited(_refreshExplore());
-              if (index == 3 && !context.read<AuthProvider>().isMerchantAccount) {
-                unawaited(context.read<WalletProvider>().fetchWallet());
-              }
-            }
-          },
+          onTap: _selectTab,
           onQrTap: () => _openQrModalSheet(),
         ),
       ),
@@ -1299,6 +1257,59 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
   // ---------------------------------------------------------------------------
   // TAB 0: HOME / EXPLORE (استكشف - Waffarha-style Storefront)
   // ---------------------------------------------------------------------------
+  void _selectTab(int index) {
+    if (index == 2) {
+      _openQrModalSheet();
+      return;
+    }
+    setState(() => _currentIndex = index);
+    if (index == 0) unawaited(_refreshExplore());
+    if (index == 3 && !context.read<AuthProvider>().isMerchantAccount) {
+      unawaited(context.read<WalletProvider>().fetchWallet());
+    }
+  }
+
+  Widget _buildExploreActions(AppLocalizations loc) {
+    final canSave = !context.read<AuthProvider>().isMerchantAccount;
+    return Row(
+      children: [
+        Expanded(
+          child: ActionTile(
+            label: loc.tr('nav_stores'),
+            icon: Icons.near_me_outlined,
+            onTap: () => _selectTab(1),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (canSave) ...[
+          Expanded(
+            child: ActionTile(
+              label: loc.isArabic ? 'المفضلة' : 'Saved',
+              icon: Icons.favorite_border,
+              onTap: _showSavedOffers,
+            ),
+          ),
+          const SizedBox(width: 8),
+        ],
+        Expanded(
+          child: ActionTile(
+            label: loc.tr('nav_wallet'),
+            icon: Icons.account_balance_wallet_outlined,
+            onTap: () => _selectTab(3),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: ActionTile(
+            label: loc.isArabic ? 'مسح الكود' : 'Scan code',
+            icon: Icons.qr_code_scanner,
+            onTap: () => _selectTab(2),
+          ),
+        ),
+      ],
+    );
+  }
+
   String _searchText(String text) => text
       .toLowerCase()
       .replaceAll(RegExp(r'[أإآ]'), 'ا')
@@ -1385,105 +1396,60 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Search and category controls
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-                      child: Container(
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color:
-                              isDark ? AppColors.darkSlateCard : Colors.white,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: isDark
-                                ? AppColors.darkSlateBorder
-                                : AppColors.borderGrey,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.04),
-                              blurRadius: 8,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+                      child: TextField(
+                        controller: _exploreSearchController,
+                        textInputAction: TextInputAction.search,
+                        decoration: InputDecoration(
+                          hintText: loc.isArabic
+                              ? 'ابحث عن مطاعم، كافيهات، عروض وخصومات...'
+                              : loc.tr('search_placeholder'),
+                          prefixIcon: const Icon(Icons.search_rounded),
+                          suffixIcon: searching
+                              ? IconButton(
+                                  tooltip: loc.isArabic ? 'مسح البحث' : 'Clear search',
+                                  icon: const Icon(Icons.close_rounded),
+                                  onPressed: () {
+                                    _exploreSearchController.clear();
+                                    setState(() => _exploreSearchQuery = '');
+                                  },
+                                )
+                              : null,
                         ),
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.search_rounded,
-                                color: AppColors.darkAmberAccent, size: 22),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: TextField(
-                                controller: _exploreSearchController,
-                                style: TextStyle(
-                                  color: isDark
-                                      ? Colors.white
-                                      : AppColors.textPrimary,
-                                  fontSize: 13.5,
-                                ),
-                                decoration: InputDecoration(
-                                  hintText: loc.isArabic
-                                      ? 'ابحث عن مطاعم، كافيهات، عروض وخصومات...'
-                                      : loc.tr('search_placeholder'),
-                                  hintStyle: TextStyle(
-                                    color: isDark
-                                        ? AppColors.darkTextSecondary
-                                        : AppColors.textMuted,
-                                    fontSize: 13,
-                                  ),
-                                  border: InputBorder.none,
-                                  enabledBorder: InputBorder.none,
-                                  focusedBorder: InputBorder.none,
-                                  contentPadding: EdgeInsets.zero,
-                                ),
-                                onChanged: (val) {
-                                  setState(() {
-                                    _exploreSearchQuery = val.trim();
-                                  });
-                                },
-                              ),
-                            ),
-                            if (_exploreSearchQuery.isNotEmpty)
-                              IconButton(
-                                icon: const Icon(Icons.clear_rounded, size: 18),
-                                onPressed: () {
-                                  _exploreSearchController.clear();
-                                  setState(() {
-                                    _exploreSearchQuery = '';
-                                  });
-                                },
-                              ),
-                          ],
-                        ),
+                        onChanged: (value) => setState(() => _exploreSearchQuery = value.trim()),
                       ),
                     ),
-
-                    // Categories
-                    CategoryFilterPills(
-                      categories: feedProvider.availableCategories,
-                      selectedCategory: feedProvider.selectedCategory,
-                      onCategorySelected: (cat) =>
-                          feedProvider.selectCategory(cat),
-                    ),
-                    const SizedBox(height: 10),
-
-                    // 3. Hero Promo Banner
-                    if (!searching) HeroPromoBanner(
-                      onQrPassTap: () => _openQrModalSheet(),
-                      onCampaignTap: (campaign) =>
-                          _showCampaignCouponsModal(context, campaign),
-                      campaigns: campaigns.take(5).toList(),
-                      featuredOffers: spotlightDeals,
-                      onOfferTap: (offer) => OfferDetailBottomSheet.show(
-                        context,
-                        offer: offer,
-                        onClaim: () => _claimOffer(offer),
-                        onShowQr: () => _openQrForOffer(offer),
+                    if (!searching) ...[
+                      HeroPromoBanner(
+                        onQrPassTap: _openQrModalSheet,
+                        onCampaignTap: (campaign) => _showCampaignCouponsModal(context, campaign),
+                        campaigns: campaigns.take(4).toList(),
+                        featuredOffers: spotlightDeals,
+                        onOfferTap: (offer) => OfferDetailBottomSheet.show(
+                          context,
+                          offer: offer,
+                          onClaim: () => _claimOffer(offer),
+                          onShowQr: () => _openQrForOffer(offer),
+                        ),
+                        autoplay: _currentIndex == 0,
                       ),
-                      autoplay: _currentIndex == 0,
+                      const SizedBox(height: 16),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: _buildExploreActions(loc),
+                      ),
+                      const SizedBox(height: 14),
+                    ],
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: CategoryPicker(
+                        categories: feedProvider.availableCategories,
+                        selectedCategory: feedProvider.selectedCategory,
+                        onCategorySelected: feedProvider.selectCategory,
+                      ),
                     ),
-                    const SizedBox(height: 16),
+                    const SizedBox(height: 18),
 
                     // 4. Hot Deals Spotlight Carousel (عروض اليوم الساخنة)
                     if (spotlightDeals.isNotEmpty && !searching) ...[
@@ -1493,7 +1459,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                             : 'Featured offers',
                       ),
                       SizedBox(
-                        height: 256,
+                        height: 256 + 90 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 2),
                         child: ListView.separated(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1836,6 +1802,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
   Widget _buildNearYouStoresTab() {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     return Consumer<CustomerFeedProvider>(
       builder: (context, feedProvider, _) {
@@ -1868,55 +1835,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Title Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppColors.darkAmberAccent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(Icons.storefront_rounded,
-                                  color: AppColors.darkSlateSurface, size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              loc.tr('stores_title'),
-                              style: TextStyle(
-                                fontSize: 19,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: isDark
-                                ? AppColors.darkSlateCard
-                                : AppColors.primaryAmberLight,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '${stores.length} ${loc.isArabic ? 'متاجر' : 'stores'}',
-                            style: const TextStyle(
-                              color: AppColors.darkAmberAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
+                    Text(loc.tr('stores_title'), style: Theme.of(context).textTheme.headlineSmall),
+                    const SizedBox(height: 12),
 
                     // Search Stores Bar
                     Container(
@@ -2037,7 +1957,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                         itemBuilder: (context, index) {
                           final store = stores[index];
                           final name =
-                              store['store_name'] ?? store['name'] ?? '';
+                              (store['store_name'] ?? store['name'] ?? '').toString();
+                          final logo = (store['store_logo_url'] ?? store['logo'] ?? '').toString();
                           final address = (store['address'] ?? '').toString();
                           final kilometers = store['distance_km'] as num?;
                           final distance = location != null && kilometers != null
@@ -2082,9 +2003,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                   children: [
                                     CircleAvatar(
                                       radius: 24,
-                                      backgroundColor: isDark
-                                          ? AppColors.darkSlateSurface
-                                          : AppColors.primaryAmberLight,
+                                      backgroundColor: colors.primaryContainer,
+                                      foregroundImage: logo.isNotEmpty ? NetworkImage(logo) : null,
+                                      onForegroundImageError: logo.isNotEmpty ? (_, __) {} : null,
                                       child: Text(
                                         name.isNotEmpty
                                             ? name[0].toUpperCase()
@@ -2226,15 +2147,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                     const SizedBox(width: 8),
                                     ElevatedButton.icon(
                                       style: ElevatedButton.styleFrom(
-                                        backgroundColor:
-                                            AppColors.darkAmberAccent,
-                                        foregroundColor:
-                                            AppColors.darkSlateSurface,
-                                        padding: const EdgeInsets.symmetric(
-                                            horizontal: 12, vertical: 6),
-                                        shape: RoundedRectangleBorder(
-                                            borderRadius:
-                                                BorderRadius.circular(10)),
+                                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                                       ),
                                       onPressed: () => _showStoreCouponsModal(
                                           context, store),
@@ -2272,7 +2185,9 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
   // ---------------------------------------------------------------------------
   Widget _buildWalletTab() {
     final loc = AppLocalizations.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
 
     return Consumer<WalletProvider>(
       builder: (context, walletProvider, _) {
@@ -2298,54 +2213,42 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Header
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: AppColors.darkAmberAccent,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: const Icon(
-                                  Icons.confirmation_number_rounded,
-                                  color: AppColors.darkSlateSurface,
-                                  size: 22),
-                            ),
-                            const SizedBox(width: 10),
-                            Text(
-                              loc.tr('wallet_title'),
-                              style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.bold,
-                                color: isDark
-                                    ? Colors.white
-                                    : AppColors.textPrimary,
-                              ),
-                            ),
-                          ],
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: AppColors.darkAmberAccent
-                                .withValues(alpha: 0.15),
-                            borderRadius: BorderRadius.circular(12),
+                    Container(
+                      padding: const EdgeInsets.all(18),
+                      decoration: BoxDecoration(
+                        color: colors.primaryContainer,
+                        borderRadius: BorderRadius.circular(22),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 23,
+                            backgroundColor: colors.primary,
+                            foregroundColor: colors.onPrimary,
+                            child: const Icon(Icons.account_balance_wallet_outlined),
                           ),
-                          child: Text(
-                            '${currentList.length} ${loc.isArabic ? 'كوبون' : 'coupons'}',
-                            style: const TextStyle(
-                              color: AppColors.darkAmberAccent,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 12,
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(loc.tr('wallet_title'), style: theme.textTheme.headlineSmall?.copyWith(color: colors.onPrimaryContainer)),
+                                Text(
+                                  loc.isArabic
+                                      ? 'كوبونات نشطة: ${walletProvider.activeCoupons.length}'
+                                      : '${walletProvider.activeCoupons.length} active coupons',
+                                  style: TextStyle(color: colors.onPrimaryContainer),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ],
+                          IconButton(
+                            tooltip: loc.tr('nav_qr'),
+                            onPressed: _openQrModalSheet,
+                            icon: Icon(Icons.qr_code_scanner, color: colors.onPrimaryContainer),
+                          ),
+                        ],
+                      ),
                     ),
                     const SizedBox(height: 16),
 
@@ -2397,14 +2300,12 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                         child: Center(
                           child: Column(
                             children: [
-                              const Icon(Icons.confirmation_number_outlined,
-                                  color: AppColors.darkTextSecondary, size: 48),
+                              Icon(Icons.confirmation_number_outlined,
+                                  color: colors.onSurfaceVariant, size: 38),
                               const SizedBox(height: 10),
                               Text(
                                 loc.tr('no_coupons_in_tab'),
-                                style: const TextStyle(
-                                    color: AppColors.darkTextSecondary,
-                                    fontSize: 13),
+                                style: TextStyle(color: colors.onSurfaceVariant, fontSize: 13),
                               ),
                             ],
                           ),
@@ -2430,8 +2331,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                               borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: isActive
-                                    ? AppColors.darkAmberAccent
-                                        .withValues(alpha: 0.5)
+                                    ? colors.primary.withValues(alpha: 0.35)
                                     : (isDark
                                         ? AppColors.darkSlateBorder
                                         : AppColors.borderGrey),
@@ -2489,7 +2389,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                                 : loc.tr('tab_expired')),
                                         style: TextStyle(
                                           color: isActive
-                                              ? AppColors.successGreen
+                                              ? (isDark ? AppColors.successGreen : const Color(0xFF04654D))
                                               : (isUsed
                                                   ? Colors.grey
                                                   : AppColors.errorRed),
@@ -2520,8 +2420,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                         coupon['expires_at'] != null)
                                       Text(
                                         '${loc.tr('expires_at')} ${coupon['expires'] ?? coupon['expires_at']}',
-                                        style: const TextStyle(
-                                            color: AppColors.darkTextSecondary,
+                                        style: TextStyle(
+                                            color: colors.onSurfaceVariant,
                                             fontSize: 11.5),
                                       )
                                     else
@@ -2529,8 +2429,8 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                     if (coupon['code'] != null)
                                       Text(
                                         coupon['code'].toString(),
-                                        style: const TextStyle(
-                                          color: AppColors.darkAmberAccent,
+                                        style: TextStyle(
+                                          color: colors.primary,
                                           fontWeight: FontWeight.w900,
                                           fontSize: 13,
                                         ),
@@ -2541,10 +2441,6 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                                   const SizedBox(height: 14),
                                   ElevatedButton.icon(
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor:
-                                          AppColors.darkAmberAccent,
-                                      foregroundColor:
-                                          AppColors.darkSlateSurface,
                                       minimumSize: const Size.fromHeight(42),
                                       shape: RoundedRectangleBorder(
                                           borderRadius:
@@ -2579,7 +2475,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
 
   Widget _buildWalletSubTabPill(int tabIndex, String label) {
     final isSelected = _walletSubTab == tabIndex;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = Theme.of(context).colorScheme;
 
     return Expanded(
       child: GestureDetector(
@@ -2587,16 +2483,14 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: isSelected ? AppColors.darkAmberAccent : Colors.transparent,
+            color: isSelected ? colors.primaryContainer : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
           ),
           alignment: Alignment.center,
           child: Text(
             label,
             style: TextStyle(
-              color: isSelected
-                  ? AppColors.darkSlateSurface
-                  : (isDark ? Colors.white70 : AppColors.textPrimary),
+              color: isSelected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
               fontWeight: FontWeight.bold,
               fontSize: 12,
             ),
@@ -2613,6 +2507,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
     final loc = AppLocalizations.of(context);
     final theme = Provider.of<ThemeProvider>(context);
     final localeProvider = Provider.of<LocaleProvider>(context);
+    final palette = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return SingleChildScrollView(
@@ -2628,7 +2523,7 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(
-                  color: isDark ? AppColors.darkSlateCard : Colors.white,
+                  color: palette.primaryContainer,
                   borderRadius: BorderRadius.circular(22),
                   border: Border.all(
                       color: isDark
@@ -2646,15 +2541,15 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                   children: [
                     CircleAvatar(
                       radius: 30,
-                      backgroundColor: AppColors.darkAmberAccent,
+                      backgroundColor: palette.primary,
+                      foregroundColor: palette.onPrimary,
                       child: Text(
                         user?.name.isNotEmpty == true
                             ? user!.name[0].toUpperCase()
                             : 'U',
                         style: const TextStyle(
                             fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                            color: AppColors.darkSlateSurface),
+                            fontWeight: FontWeight.bold),
                       ),
                     ),
                     const SizedBox(width: 16),
@@ -2670,15 +2565,14 @@ class _CustomerMainNavigationState extends State<CustomerMainNavigation>
                             style: TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
-                              color:
-                                  isDark ? Colors.white : AppColors.textPrimary,
+                              color: palette.onPrimaryContainer,
                             ),
                           ),
                           const SizedBox(height: 4),
                           Text(
                             user?.email ?? user?.phone ?? '',
-                            style: const TextStyle(
-                                color: AppColors.darkTextSecondary,
+                            style: TextStyle(
+                                color: palette.onPrimaryContainer,
                                 fontSize: 13),
                           ),
                         ],

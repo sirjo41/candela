@@ -101,10 +101,10 @@ class _OfferDetailBottomSheetState extends State<OfferDetailBottomSheet>
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isExpired = offer.remainingTime == Duration.zero;
     final isUnavailable = widget.isUnavailable || !offer.isActive;
-    final bgColor = isDark ? AppColors.darkSlateCard : Colors.white;
-    final textPrimary = isDark ? Colors.white : AppColors.darkSlate;
-    final textSecondary =
-        isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
+    final palette = Theme.of(context).colorScheme;
+    final bgColor = palette.surface;
+    final textPrimary = palette.onSurface;
+    final textSecondary = palette.onSurfaceVariant;
     final cardSurface =
         isDark ? AppColors.darkSlateSurface : AppColors.scaffoldBackground;
     final gradient = _coverGradient(offer.category);
@@ -548,20 +548,6 @@ class _OfferDetailBottomSheetState extends State<OfferDetailBottomSheet>
                       width: double.infinity,
                       height: 52,
                       child: ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: offer.isClaimed
-                              ? AppColors.copperOrange
-                              : (isExpired
-                                  ? Colors.grey
-                                  : AppColors.primaryAmber),
-                          foregroundColor: offer.isClaimed
-                              ? Colors.white
-                              : AppColors.darkSlate,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          elevation: 2,
-                        ),
                         onPressed: isUnavailable || isExpired
                             ? null
                             : () {

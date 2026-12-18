@@ -15,7 +15,6 @@ dependencies:
   shared_preferences: ^2.2.2
   qr_flutter: ^4.1.0
   provider: ^6.1.1
-  google_fonts: ^6.1.0
   cupertino_icons: ^1.0.6
   mobile_scanner: ^5.1.1
   url_launcher: ^6.3.1
@@ -37,3 +36,17 @@ flutter_launcher_icons:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/fonts/OFL-Cairo.txt
+    - assets/discover/coupon-banner.webp
+  fonts:
+    - family: Cairo
+      fonts:
+        - asset: assets/fonts/Cairo-400.ttf
+          weight: 400
+        - asset: assets/fonts/Cairo-600.ttf
+          weight: 600
+        - asset: assets/fonts/Cairo-700.ttf
+          weight: 700
+        - asset: assets/fonts/Cairo-900.ttf
+          weight: 900

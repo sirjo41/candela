@@ -96,7 +96,8 @@ class _HeroPromoBannerState extends State<HeroPromoBanner> {
     return Column(
       children: [
         SizedBox(
-          height: 148,
+          height: (MediaQuery.sizeOf(context).width >= 720 ? 224 : 172) +
+              62 * (MediaQuery.textScalerOf(context).scale(1) - 1).clamp(0, 2),
           child: PageView.builder(
             controller: _pageController,
             onPageChanged: (idx) {
@@ -170,53 +171,75 @@ class _CtaBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final loc = AppLocalizations.of(context);
-    return Semantics(
-      button: onTap != null,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          padding: const EdgeInsets.all(18),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              colors: [Color(0xFFFF7A45), Color(0xFFE94E1B)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-            borderRadius: BorderRadius.circular(22),
-          ),
-          child: Row(
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Material(
+        color: AppColors.darkBackground,
+        borderRadius: BorderRadius.circular(22),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Stack(
+            fit: StackFit.expand,
             children: [
-              Expanded(
+              ExcludeSemantics(
+                child: Transform.flip(
+                  flipX: loc.isArabic,
+                  child: Image.asset(
+                    'assets/discover/coupon-banner.webp',
+                    fit: BoxFit.cover,
+                    alignment: Alignment.centerRight,
+                  ),
+                ),
+              ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [
+                      const Color(0xF2111825),
+                      const Color(0xB3111825),
+                      Colors.transparent
+                    ],
+                    stops: const [0, 0.46, 1],
+                  ),
+                ),
+              ),
+              Padding(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
+                    const Icon(Icons.qr_code_scanner_rounded,
+                        color: Color(0xFFFFC0A7), size: 23),
+                    const SizedBox(height: 8),
                     Text(
                       loc.isArabic ? 'استخدم كوبونك' : 'Use your coupon',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style:
+                          Theme.of(context).textTheme.headlineSmall?.copyWith(
+                                color: Colors.white,
+                                height: 1.2,
+                              ),
                     ),
-                    const SizedBox(height: 6),
+                    const SizedBox(height: 5),
                     Text(
                       loc.isArabic
                           ? 'امسح رمز المتجر عند الدفع'
                           : 'Scan the store code at checkout',
-                      style: const TextStyle(
-                        color: Colors.white70,
-                        fontSize: 13,
-                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodyMedium
+                          ?.copyWith(color: Colors.white),
                     ),
                   ],
                 ),
-              ),
-              const Icon(
-                Icons.qr_code_scanner_rounded,
-                color: Colors.white,
-                size: 40,
               ),
             ],
           ),

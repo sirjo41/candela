@@ -105,22 +105,17 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         appBar: AppBar(
-          backgroundColor: AppColors.darkSlate,
           elevation: 0,
           title: Row(
             children: [
-              IconButton(
-                icon: const Icon(Icons.storefront_rounded, color: AppColors.primaryAmber),
+              IconButton.filledTonal(
+                icon: const Icon(Icons.storefront_outlined),
                 tooltip: 'إعدادات المتجر',
                 onPressed: () => _navigateToTab(4),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'لوحة التاجر',
-                style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 18),
+              const Flexible(
+                child: Text('لوحة التاجر', maxLines: 1, overflow: TextOverflow.ellipsis),
               ),
             ],
           ),
@@ -136,8 +131,7 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
                         unread > 0
                             ? Icons.notifications_active_rounded
                             : Icons.notifications_none_rounded,
-                        color:
-                            unread > 0 ? AppColors.primaryAmber : Colors.white,
+                        color: unread > 0 ? Theme.of(context).colorScheme.primary : null,
                       ),
                       tooltip: 'الإشعارات والإعلانات',
                       onPressed: () {
@@ -172,13 +166,12 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
             ),
             // Switch back to Customer Mode button
             IconButton(
-              icon: const Icon(Icons.swap_horiz_rounded,
-                  color: AppColors.primaryAmber),
+              icon: const Icon(Icons.swap_horiz_rounded),
               tooltip: 'الانتقال إلى واجهة العميل',
               onPressed: () => auth.switchRole('customer'),
             ),
             IconButton(
-              icon: const Icon(Icons.logout_rounded, color: Colors.white70),
+              icon: const Icon(Icons.logout_rounded),
               tooltip: 'تسجيل الخروج',
               onPressed: () => auth.logout(),
             ),
@@ -211,50 +204,17 @@ class _MerchantMainNavigationState extends State<MerchantMainNavigation> {
             _buildStoreProfileTab(user, auth),
           ],
         ),
-        bottomNavigationBar: Container(
-          decoration: BoxDecoration(
-            color: AppColors.darkSlate,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.25),
-                blurRadius: 12,
-                offset: const Offset(0, -3),
-              ),
-            ],
-          ),
-          child: BottomNavigationBar(
-            currentIndex: _currentIndex,
-            onTap: _navigateToTab,
-            type: BottomNavigationBarType.fixed,
-            backgroundColor: AppColors.darkSlate,
-            selectedItemColor: AppColors.primaryAmber,
-            unselectedItemColor: Colors.white60,
-            selectedLabelStyle:
-                const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
-            unselectedLabelStyle: const TextStyle(fontSize: 12),
-            items: const [
-              BottomNavigationBarItem(
-                icon: Icon(Icons.dashboard_rounded),
-                label: 'الرئيسية',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.campaign_rounded),
-                label: 'إدارة العروض',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.qr_code_rounded),
-                label: 'رمز QR المتجر',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.receipt_long_rounded),
-                label: 'سجل الاسترداد',
-              ),
-              BottomNavigationBarItem(
-                icon: Icon(Icons.settings_rounded),
-                label: 'الإعدادات',
-              ),
-            ],
-          ),
+        bottomNavigationBar: NavigationBar(
+          height: 64,
+          selectedIndex: _currentIndex,
+          onDestinationSelected: _navigateToTab,
+          destinations: const [
+            NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), label: 'الرئيسية'),
+            NavigationDestination(icon: Icon(Icons.campaign_outlined), label: 'العروض'),
+            NavigationDestination(icon: Icon(Icons.qr_code_outlined), label: 'رمز المتجر'),
+            NavigationDestination(icon: Icon(Icons.receipt_long_outlined), label: 'السجل'),
+            NavigationDestination(icon: Icon(Icons.settings_outlined), label: 'الإعدادات'),
+          ],
         ),
       ),
     );

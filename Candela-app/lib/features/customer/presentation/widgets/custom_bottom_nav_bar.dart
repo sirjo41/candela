@@ -26,9 +26,10 @@ class CustomBottomNavBar extends StatelessWidget {
     final loc = AppLocalizations.of(context);
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final barColor = isDark ? AppColors.darkSlateSurface : Colors.white;
-    const activeColor = AppColors.primaryAmber;
-    final inactiveColor = isDark ? Colors.white60 : AppColors.textSecondary;
+    final colors = Theme.of(context).colorScheme;
+    final barColor = colors.surface;
+    final activeColor = colors.primary;
+    final inactiveColor = colors.onSurfaceVariant;
 
     return Directionality(
       textDirection: loc.textDirection,
@@ -94,9 +95,9 @@ class CustomBottomNavBar extends StatelessWidget {
                           ),
                         ],
                       ),
-                      child: const Icon(
+                      child: Icon(
                         Icons.qr_code_scanner_rounded,
-                        color: AppColors.darkSlateSurface,
+                        color: colors.onPrimary,
                         size: 28,
                       ),
                     ),
@@ -154,6 +155,7 @@ class CustomBottomNavBar extends StatelessWidget {
             AnimatedDefaultTextStyle(
               duration: const Duration(milliseconds: 200),
               style: TextStyle(
+                fontFamily: 'Cairo',
                 color: isSelected ? activeColor : inactiveColor,
                 fontSize: 11,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
